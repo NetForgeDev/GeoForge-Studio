@@ -4,6 +4,15 @@ All notable changes to **GeoForge Studio** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-15
+
+### Added
+- **Periodic Installed Database Update Checker & Optional Auto-Updater:** Configurable policy in Settings (`Notify Only` with minimal header badge, `Auto-Download & Update` preserving saved GeoForge V3 modules, or `Off`) with selectable check intervals (`Every Startup`, `6h`, `Daily`, `3 Days`, `Weekly`), plus a one-click **Check Installed Updates** button in Databases.
+
+### Fixed
+- **Android Startup `state not managed` Race Condition:** Registered `AppState::new_pending()` on `tauri::Builder` prior to WebView launch with idempotent `ensure_initialized()` in both `.setup()` and `get_studio_state()`, eliminating blank screens on Android startup.
+- **Mobile Toast Alignment:** Centered mobile toast notifications symmetrically (`inset-x-4 mx-auto text-center`) above the bottom navigation bar while keeping corner alignment on desktop.
+
 ## [1.2.0] - 2026-12-15
 
 ### Added
@@ -58,3 +67,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [1.0.1]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.0.1
 [1.1.0]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.1.0
 [1.2.0]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.2.0
+[1.3.0]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.3.0

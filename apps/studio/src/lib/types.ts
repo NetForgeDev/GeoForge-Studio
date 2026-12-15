@@ -234,6 +234,24 @@ export interface DownloadProgress {
 export type ThemeId = "midnight" | "oled" | "nord" | "emerald" | "light";
 export type DnsProtocol = "system" | "udp" | "tcp" | "dot" | "doh";
 export type DnsIpPreference = "v4_first" | "v6_first" | "v4_only" | "v6_only";
+export type DbUpdateMode = "off" | "notify" | "auto_update";
+
+export interface InstalledDbUpdate {
+  entry_id: string;
+  name: string;
+  local_version?: string | null;
+  remote_version: string;
+  update_available: boolean;
+  asset_size_bytes: number;
+  published_at?: string | null;
+  modules?: GeoForgeModuleSelection | null;
+}
+
+export interface DbUpdateBatchResult {
+  checked: boolean;
+  checked_at_epoch: number;
+  updates: InstalledDbUpdate[];
+}
 
 export interface DnsConfig {
   protocol: DnsProtocol;
@@ -265,6 +283,9 @@ export interface AppSettings {
   auto_check_updates: boolean;
   history_limit: number;
   custom_my_ip_url?: string | null;
+  db_update_mode: DbUpdateMode;
+  db_update_interval_hours: number;
+  last_db_check_epoch: number;
 }
 
 export type InstallStrategy = "auto_restart" | "run_installer" | "open_release";

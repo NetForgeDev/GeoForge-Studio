@@ -10,7 +10,9 @@ use tauri::Manager;
 
 use state::AppState;
 
-fn resolve_storage_dir(app: &tauri::App) -> Result<(PathBuf, bool), std::io::Error> {
+pub(crate) fn resolve_storage_dir(
+    app: &tauri::AppHandle,
+) -> Result<(PathBuf, bool), std::io::Error> {
     #[cfg(desktop)]
     {
         if let Ok(exe) = std::env::current_exe() {
@@ -44,24 +46,27 @@ pub fn run() {
     }));
 
     builder
+        .manage(AppState::new_pending())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let (data_dir, is_portable) = resolve_storage_dir(app)?;
-            let app_state = AppState::new(data_dir, is_portable);
-            app.manage(app_state);
+            let handle = app.handle().clone();
+            let (data_dir, is_portable) = resolve_storage_dir(&handle)?;
+            tauri::async_runtime::spawn(async move {
+                let st = handle.state::<AppState>();
+                st.ensure_initialized(data_dir, is_portable).await;
 
-            #[cfg(desktop)]
-            {
-                let handle = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    let st = handle.state::<AppState>();
+                #[cfg(desktop)]
+                {
                     let cfg = st.inner.read().await.config.local_api.clone();
                     if cfg.auto_start {
-                        let _ = st.local_server.start(std::sync::Arc::clone(&st.inner), cfg).await;
+                        let _ = st
+                            .local_server
+                            .start(std::sync::Arc::clone(&st.inner), cfg)
+                            .await;
                     }
-                });
-            }
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -83,6 +88,7 @@ pub fn run() {
             commands::apis::test_api_provider,
             commands::databases::check_catalog_update,
             commands::databases::download_catalog_db,
+            commands::databases::check_all_db_updates,
             commands::system::save_settings,
             commands::system::write_text_file,
             commands::system::test_dns,

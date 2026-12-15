@@ -37,7 +37,16 @@ pub struct DnsTestResult {
 }
 
 #[tauri::command]
-pub async fn get_studio_state(state: State<'_, AppState>) -> Result<StudioSnapshot, String> {
+pub async fn get_studio_state(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<StudioSnapshot, String> {
+    if !state.inner.read().await.initialized {
+        let (data_dir, is_portable) =
+            crate::resolve_storage_dir(&app).map_err(|e| e.to_string())?;
+        state.ensure_initialized(data_dir, is_portable).await;
+    }
+
     let (
         providers,
         offline_dbs,

@@ -7,6 +7,7 @@ import type {
   AppSettings,
   AppUpdateInfo,
   AppUpdateProgress,
+  DbUpdateBatchResult,
   DetectedIp,
   DnsConfig,
   DnsTestResult,
@@ -52,6 +53,8 @@ export const api = {
     invoke<GeoRecord>("test_api_provider", { config, testIp }),
   checkCatalogUpdate: (entryId: string) =>
     invoke<UpdateCheckResult>("check_catalog_update", { entryId }),
+  checkAllDbUpdates: (force = false) =>
+    invoke<DbUpdateBatchResult>("check_all_db_updates", { force }),
   downloadCatalogDb: (
     entryId: string,
     token?: string | null,

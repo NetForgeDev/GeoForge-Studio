@@ -41,5 +41,6 @@ All multi-byte integers are **little-endian**. Every binary file starts with a 1
 - External URLs (OpenStreetMap, GitHub, release links) must open via `openExternalUrl()` (`@tauri-apps/plugin-opener`), not plain `<a target="_blank">`.
 - Desktop-only Local HTTP API Server lives in `apps/studio/src-tauri/src/local_server.rs` (`#[cfg(desktop)]`, `axum 0.8`) and must never be referenced outside `#[cfg(desktop)]` so Android builds stay green.
 - Tauri commands are modularized under `apps/studio/src-tauri/src/commands/{lookup,databases,apis,system}.rs` with shared lookup/batch logic in `service.rs`.
+- `AppState::new_pending()` is always registered via `.manage()` directly on `tauri::Builder` (never lazily inside `.setup()`) and populated via `ensure_initialized()`, preventing Android WebView startup race conditions.
 - Inline SVGs rendered multiple times in the DOM (such as `BrandLogo.svelte`) must use unique per-instance `<defs>` IDs so hidden responsive containers (`md:flex`) never break gradient `url(#...)` references on mobile/Android.
 - Software license is Custom Source-Available (`LICENSE`, referenced via `license-file = "LICENSE"` in `Cargo.toml`).

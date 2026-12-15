@@ -16,7 +16,7 @@
   } from "@lucide/svelte";
   import { api } from "./lib/api";
   import { t, type Lang, type I18nKey } from "./lib/i18n";
-  import type { AppUpdateInfo, AppUpdateProgress, DownloadProgress, StudioSnapshot, ThemeId } from "./lib/types";
+  import type { AppUpdateInfo, AppUpdateProgress, DownloadProgress, InstalledDbUpdate, StudioSnapshot, ThemeId } from "./lib/types";
   import BrandLogo from "./components/BrandLogo.svelte";
   import LookupView from "./components/LookupView.svelte";
   import BatchView from "./components/BatchView.svelte";
@@ -36,6 +36,8 @@
   let checkingUpdate = $state(false);
   let installingUpdate = $state(false);
   let updateProgress = $state<AppUpdateProgress | null>(null);
+  let pendingDbUpdates = $state<InstalledDbUpdate[]>([]);
+  let checkingAllDbs = $state(false);
   let toast = $state<{ msg: string; isError: boolean } | null>(null);
 
   const THEME_CYCLE: ThemeId[] = ["midnight", "oled", "nord", "emerald", "light"];
@@ -132,6 +134,40 @@
     }
   }
 
+  async function runDbUpdateCheck(force = false) {
+    if (checkingAllDbs) return;
+    checkingAllDbs = true;
+    try {
+      const res = await api.checkAllDbUpdates(force);
+      if (!res.checked) return;
+
+      pendingDbUpdates = res.updates;
+      if (res.updates.length === 0) {
+        if (force) notify(t(lang, "allDbsUpToDate"));
+        return;
+      }
+
+      if (!force && snapshot?.settings.db_update_mode === "auto_update") {
+        for (const u of res.updates) {
+          try {
+            await api.downloadCatalogDb(u.entry_id, null, u.modules ?? null);
+            pendingDbUpdates = pendingDbUpdates.filter((x) => x.entry_id !== u.entry_id);
+          } catch {}
+        }
+        await reloadState();
+        notify(`Updated ${res.updates.length} database(s) automatically`);
+      }
+    } catch (err) {
+      if (force) notify(String(err), true);
+    } finally {
+      checkingAllDbs = false;
+    }
+  }
+
+  function clearDbUpdateBadge(entryId: string) {
+    pendingDbUpdates = pendingDbUpdates.filter((u) => u.entry_id !== entryId);
+  }
+
   onMount(() => {
     let unlistenDb: (() => void) | undefined;
     let unlistenApp: (() => void) | undefined;
@@ -147,12 +183,22 @@
         if (snapshot?.settings.auto_check_updates) {
           checkForAppUpdates(true);
         }
+        if (snapshot?.settings.db_update_mode !== "off") {
+          runDbUpdateCheck(false);
+        }
       })
       .catch((e) => notify(String(e), true))
       .finally(() => {
         clearTimeout(fallbackReveal);
         revealWindow();
       });
+
+    // Periodic check while app stays open (backend skips until configured interval has elapsed)
+    const dbTimer = setInterval(() => {
+      if (snapshot?.settings.db_update_mode && snapshot.settings.db_update_mode !== "off") {
+        runDbUpdateCheck(false);
+      }
+    }, 30 * 60 * 1000);
 
     api.onDownloadProgress((p) => {
       progressMap = { ...progressMap, [p.entry_id]: p };
@@ -162,6 +208,7 @@
     }).then((fn) => (unlistenApp = fn));
 
     return () => {
+      clearInterval(dbTimer);
       unlistenDb?.();
       unlistenApp?.();
     };
@@ -232,6 +279,17 @@
           </span>
         </div>
         <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {#if pendingDbUpdates.length > 0}
+            <button
+              type="button"
+              onclick={() => (activeTab = "databases")}
+              title={`${pendingDbUpdates.length} ${t(lang, "dbUpdatesAvailable")}`}
+              class="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-1 text-xs font-medium text-amber-600 transition hover:bg-amber-500/25 dark:text-amber-300"
+            >
+              <Database class="h-3.5 w-3.5" />
+              <span class="font-mono">{pendingDbUpdates.length}</span>
+            </button>
+          {/if}
           {#if appUpdate?.update_available}
             <button
               type="button"
@@ -288,6 +346,10 @@
             catalog={snapshot.catalog}
             loadErrors={snapshot.load_errors}
             {progressMap}
+            {pendingDbUpdates}
+            {checkingAllDbs}
+            onCheckAllDbUpdates={() => runDbUpdateCheck(true)}
+            onClearDbUpdate={clearDbUpdateBadge}
             onReload={reloadState}
             {notify}
           />
@@ -349,7 +411,7 @@
 
   {#if toast}
     <div
-      class="fixed bottom-20 end-4 z-50 rounded-xl px-4 py-2.5 text-xs font-medium text-white shadow-lg md:bottom-5 {toast.isError
+      class="fixed inset-x-4 bottom-20 z-50 mx-auto max-w-md rounded-xl px-4 py-2.5 text-center text-xs font-medium text-white shadow-lg md:inset-x-auto md:end-5 md:bottom-5 md:max-w-sm md:text-start {toast.isError
         ? 'bg-rose-600'
         : 'bg-emerald-600'}"
     >

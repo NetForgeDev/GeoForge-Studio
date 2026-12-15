@@ -67,6 +67,9 @@
     auto_check_updates: true,
     history_limit: 100,
     custom_my_ip_url: "",
+    db_update_mode: "notify",
+    db_update_interval_hours: 168,
+    last_db_check_epoch: 0,
   });
   let dnsTestHost = $state("github.com");
   let testingDns = $state(false);
@@ -91,6 +94,9 @@
       auto_check_updates: settings.auto_check_updates ?? true,
       history_limit: settings.history_limit ?? 100,
       custom_my_ip_url: settings.custom_my_ip_url || "",
+      db_update_mode: settings.db_update_mode ?? "notify",
+      db_update_interval_hours: settings.db_update_interval_hours ?? 168,
+      last_db_check_epoch: settings.last_db_check_epoch ?? 0,
     };
   });
 
@@ -255,6 +261,42 @@
       <input type="checkbox" bind:checked={draft.auto_check_updates} class="h-4 w-4 accent-sky-600" />
       <span>{t(lang, "autoCheckUpdates")}</span>
     </label>
+
+    <div class="grid gap-3 sm:grid-cols-2">
+      <div>
+        <label for="settings-db-update-mode" class="mb-1 block text-xs text-slate-500">
+          {t(lang, "dbAutoUpdateLabel")}
+        </label>
+        <select
+          id="settings-db-update-mode"
+          bind:value={draft.db_update_mode}
+          onchange={() => persist(true)}
+          class="input-base text-xs"
+        >
+          <option value="notify">Notify Only (Minimal Badge)</option>
+          <option value="auto_update">Auto-Download &amp; Update</option>
+          <option value="off">Off (Manual Only)</option>
+        </select>
+      </div>
+      <div>
+        <label for="settings-db-interval" class="mb-1 block text-xs text-slate-500">
+          {t(lang, "dbUpdateIntervalLabel")}
+        </label>
+        <select
+          id="settings-db-interval"
+          bind:value={draft.db_update_interval_hours}
+          disabled={draft.db_update_mode === "off"}
+          onchange={() => persist(true)}
+          class="input-base text-xs disabled:opacity-50"
+        >
+          <option value={0}>Every App Startup</option>
+          <option value={6}>Every 6 Hours</option>
+          <option value={24}>Daily (24 Hours)</option>
+          <option value={72}>Every 3 Days</option>
+          <option value={168}>Weekly (7 Days — GeoForge schedule)</option>
+        </select>
+      </div>
+    </div>
 
     <div>
       <div class="mb-1 flex items-center justify-between text-xs text-slate-500">

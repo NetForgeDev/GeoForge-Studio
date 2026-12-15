@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use geo_core::{GeoProvider, ProviderMeta};
 use geo_db::OfflineDb;
@@ -8,10 +9,30 @@ use geo_updater::{
     downloader::extract_zip_filtered, DbSourceKind, GeoForgeModuleSelection, InstallOutcome,
     UpdateCheckResult,
 };
+use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
 use super::slugify_id;
-use crate::state::{AppState, OfflineDbConfig};
+use crate::state::{AppState, DbUpdateMode, OfflineDbConfig};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct InstalledDbUpdate {
+    pub entry_id: String,
+    pub name: String,
+    pub local_version: Option<String>,
+    pub remote_version: String,
+    pub update_available: bool,
+    pub asset_size_bytes: u64,
+    pub published_at: Option<String>,
+    pub modules: Option<GeoForgeModuleSelection>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DbUpdateBatchResult {
+    pub checked: bool,
+    pub checked_at_epoch: u64,
+    pub updates: Vec<InstalledDbUpdate>,
+}
 
 #[tauri::command]
 pub async fn add_offline_db(
@@ -156,6 +177,99 @@ pub async fn check_catalog_update(
     )
     .await
     .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn check_all_db_updates(
+    state: State<'_, AppState>,
+    force: Option<bool>,
+) -> Result<DbUpdateBatchResult, String> {
+    let now_epoch = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+
+    let (mode, interval_hours, last_check, installed, proxy) = {
+        let guard = state.inner.read().await;
+        (
+            guard.config.settings.db_update_mode,
+            guard.config.settings.db_update_interval_hours,
+            guard.config.settings.last_db_check_epoch,
+            guard.config.offline_dbs.clone(),
+            guard.config.settings.effective_proxy(),
+        )
+    };
+
+    let force_run = force.unwrap_or(false);
+    if !force_run {
+        if mode == DbUpdateMode::Off {
+            return Ok(DbUpdateBatchResult {
+                checked: false,
+                checked_at_epoch: last_check,
+                updates: Vec::new(),
+            });
+        }
+        let interval_secs = (interval_hours as u64).saturating_mul(3600);
+        if interval_secs > 0 && last_check > 0 && now_epoch.saturating_sub(last_check) < interval_secs {
+            return Ok(DbUpdateBatchResult {
+                checked: false,
+                checked_at_epoch: last_check,
+                updates: Vec::new(),
+            });
+        }
+    }
+
+    let catalog = default_catalog();
+    let mut updates = Vec::new();
+
+    for db in installed {
+        let entry_id = db.catalog_id.as_deref().unwrap_or(db.id.as_str());
+        let Some(entry) = catalog.iter().find(|e| e.id == entry_id) else {
+            continue;
+        };
+        let DbSourceKind::GitHubRelease {
+            ref repo,
+            ref asset_name,
+        } = entry.source
+        else {
+            continue;
+        };
+
+        if let Ok(res) = check_github_update(
+            repo,
+            asset_name,
+            db.version.as_deref(),
+            None,
+            proxy.as_deref(),
+        )
+        .await
+        {
+            if res.update_available {
+                updates.push(InstalledDbUpdate {
+                    entry_id: entry.id.clone(),
+                    name: entry.name.clone(),
+                    local_version: res.local_version,
+                    remote_version: res.remote_version,
+                    update_available: true,
+                    asset_size_bytes: res.asset_size_bytes,
+                    published_at: res.published_at,
+                    modules: db.modules.clone(),
+                });
+            }
+        }
+    }
+
+    {
+        let mut guard = state.inner.write().await;
+        guard.config.settings.last_db_check_epoch = now_epoch;
+        let _ = guard.save_config();
+    }
+
+    Ok(DbUpdateBatchResult {
+        checked: true,
+        checked_at_epoch: now_epoch,
+        updates,
+    })
 }
 
 #[tauri::command]

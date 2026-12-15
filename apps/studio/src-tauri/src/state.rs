@@ -52,6 +52,12 @@ pub struct AppSettings {
     pub history_limit: usize,
     #[serde(default)]
     pub custom_my_ip_url: Option<String>,
+    #[serde(default)]
+    pub db_update_mode: DbUpdateMode,
+    #[serde(default = "default_db_check_interval_hours")]
+    pub db_update_interval_hours: u32,
+    #[serde(default)]
+    pub last_db_check_epoch: u64,
 }
 
 fn default_lang() -> String {
@@ -69,6 +75,19 @@ fn default_doh() -> String {
 
 fn default_history_limit() -> usize {
     100
+}
+
+fn default_db_check_interval_hours() -> u32 {
+    168
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DbUpdateMode {
+    Off,
+    #[default]
+    Notify,
+    AutoUpdate,
 }
 
 fn default_bind_host() -> String {
@@ -135,6 +154,9 @@ impl Default for AppSettings {
             auto_check_updates: true,
             history_limit: default_history_limit(),
             custom_my_ip_url: None,
+            db_update_mode: DbUpdateMode::Notify,
+            db_update_interval_hours: default_db_check_interval_hours(),
+            last_db_check_epoch: 0,
         }
     }
 }
@@ -184,6 +206,7 @@ impl Default for AppConfig {
 }
 
 pub struct InnerState {
+    pub initialized: bool,
     pub data_dir: PathBuf,
     pub is_portable: bool,
     pub config_path: PathBuf,
@@ -194,6 +217,19 @@ pub struct InnerState {
 }
 
 impl InnerState {
+    pub fn placeholder() -> Self {
+        Self {
+            initialized: false,
+            data_dir: PathBuf::new(),
+            is_portable: false,
+            config_path: PathBuf::new(),
+            config: AppConfig::default(),
+            offline_dbs: HashMap::new(),
+            api_providers: HashMap::new(),
+            load_errors: HashMap::new(),
+        }
+    }
+
     pub fn load(data_dir: PathBuf, is_portable: bool) -> Self {
         let _ = fs::create_dir_all(&data_dir);
         let _ = fs::create_dir_all(data_dir.join("databases"));
@@ -212,6 +248,7 @@ impl InnerState {
         });
 
         let mut state = Self {
+            initialized: true,
             data_dir,
             is_portable,
             config_path,
@@ -296,11 +333,21 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(data_dir: PathBuf, is_portable: bool) -> Self {
+    pub fn new_pending() -> Self {
         Self {
-            inner: Arc::new(RwLock::new(InnerState::load(data_dir, is_portable))),
+            inner: Arc::new(RwLock::new(InnerState::placeholder())),
             #[cfg(desktop)]
             local_server: LocalServerManager::new(),
+        }
+    }
+
+    pub async fn ensure_initialized(&self, data_dir: PathBuf, is_portable: bool) {
+        if self.inner.read().await.initialized {
+            return;
+        }
+        let mut guard = self.inner.write().await;
+        if !guard.initialized {
+            *guard = InnerState::load(data_dir, is_portable);
         }
     }
 }

@@ -14,6 +14,7 @@
     DbCatalogEntry,
     DownloadProgress,
     GeoForgeModuleSelection,
+    InstalledDbUpdate,
     OfflineDbConfig,
     ProviderMeta,
     UpdateCheckResult,
@@ -28,6 +29,10 @@
     catalog,
     loadErrors,
     progressMap,
+    pendingDbUpdates,
+    checkingAllDbs,
+    onCheckAllDbUpdates,
+    onClearDbUpdate,
     onReload,
     notify,
   }: {
@@ -38,6 +43,10 @@
     catalog: DbCatalogEntry[];
     loadErrors: Record<string, string>;
     progressMap: Record<string, DownloadProgress>;
+    pendingDbUpdates: InstalledDbUpdate[];
+    checkingAllDbs: boolean;
+    onCheckAllDbUpdates: () => Promise<void>;
+    onClearDbUpdate: (entryId: string) => void;
     onReload: () => Promise<void>;
     notify: (msg: string, isError?: boolean) => void;
   } = $props();
@@ -196,6 +205,7 @@
           [entry.id]: { ...updateChecks[entry.id], update_available: false },
         };
       }
+      onClearDbUpdate(entry.id);
       await onReload();
       notify(`${entry.name} installed & loaded`);
     } catch (err) {
@@ -210,8 +220,19 @@
   <section class="glass-card p-5 space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h2 class="text-base font-semibold">{t(lang, "installedDbs")}</h2>
-      {#if !isMobile}
-        <div class="flex flex-wrap gap-2">
+      <div class="flex flex-wrap gap-2">
+        {#if offlineDbs.length > 0}
+          <button
+            type="button"
+            disabled={checkingAllDbs}
+            onclick={onCheckAllDbUpdates}
+            class="btn-secondary text-xs"
+          >
+            <RefreshCw class="h-3.5 w-3.5 {checkingAllDbs ? 'animate-spin' : ''}" />
+            {checkingAllDbs ? "..." : t(lang, "checkInstalledDbsBtn")}
+          </button>
+        {/if}
+        {#if !isMobile}
           <button type="button" onclick={() => addLocal(true)} class="btn-secondary text-xs">
             <FolderOpen class="h-4 w-4 text-sky-500" />
             {t(lang, "addFolderBtn")}
@@ -220,8 +241,8 @@
             <FilePlus class="h-4 w-4 text-emerald-500" />
             {t(lang, "addFileBtnZip")}
           </button>
-        </div>
-      {/if}
+        {/if}
+      </div>
     </div>
     {#if isMobile}
       <p class="rounded-xl border border-sky-500/25 bg-sky-500/10 px-3 py-2 text-xs text-sky-600 dark:text-sky-300">
@@ -285,6 +306,7 @@
 
     <div class="grid gap-4 lg:grid-cols-2">
       {#each catalog as entry}
+        {@const bgUpdate = pendingDbUpdates.find((u) => u.entry_id === entry.id)}
         {@const check = updateChecks[entry.id]}
         {@const prog = progressMap[entry.id]}
         {@const busy = !!busyIds[entry.id]}
@@ -359,6 +381,10 @@
             <div class="rounded-lg bg-sky-500/10 px-3 py-2 text-xs text-sky-700 dark:text-sky-300">
               Latest: <strong>{check.remote_version}</strong> ({formatBytes(check.asset_size_bytes)}) •
               {check.update_available ? "Update available" : "Up to date"}
+            </div>
+          {:else if bgUpdate}
+            <div class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-300">
+              New release: <strong>{bgUpdate.remote_version}</strong> ({formatBytes(bgUpdate.asset_size_bytes)}) • Update available
             </div>
           {/if}
 
