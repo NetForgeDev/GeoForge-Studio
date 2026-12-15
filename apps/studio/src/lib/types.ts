@@ -250,15 +250,21 @@ export interface DnsTestResult {
   latency_ms: number;
 }
 
+export interface DetectedIp {
+  ip: string;
+  method: string;
+}
+
 export interface AppSettings {
   language: "en" | "fa";
   theme: ThemeId | "dark";
   proxy?: string | null;
+  proxy_remote_dns: boolean;
   doh_url: string;
   dns: DnsConfig;
-  github_token?: string | null;
   auto_check_updates: boolean;
   history_limit: number;
+  custom_my_ip_url?: string | null;
 }
 
 export type InstallStrategy = "auto_restart" | "run_installer" | "open_release";

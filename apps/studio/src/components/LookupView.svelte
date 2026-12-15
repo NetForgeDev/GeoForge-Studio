@@ -1,6 +1,23 @@
 <script lang="ts">
-  import { Search, Zap, Server, MapPin, ExternalLink, Clock, AlertCircle, History, Trash2, X, RefreshCw } from "@lucide/svelte";
-  import { api, formatLatency, openExternalUrl } from "../lib/api";
+  import {
+    Search,
+    Zap,
+    Server,
+    MapPin,
+    ExternalLink,
+    Clock,
+    AlertCircle,
+    History,
+    Trash2,
+    X,
+    RefreshCw,
+    ClipboardPaste,
+    ChevronDown,
+    ChevronUp,
+    LocateFixed,
+    ShieldCheck,
+  } from "@lucide/svelte";
+  import { api, formatLatency, openExternalUrl, readClipboardText } from "../lib/api";
   import { t, type Lang } from "../lib/i18n";
   import type { GeoRecord, LookupHistoryItem, ProviderMeta } from "../lib/types";
   import ConfirmModal from "./ConfirmModal.svelte";
@@ -11,12 +28,14 @@
     providers,
     defaultEnabledIds,
     historyLimit,
+    hasProxy,
     notify,
   }: {
     lang: Lang;
     providers: ProviderMeta[];
     defaultEnabledIds: string[];
     historyLimit: number;
+    hasProxy: boolean;
     notify: (msg: string, isError?: boolean) => void;
   } = $props();
 
@@ -50,6 +69,8 @@
   let loading = $state(false);
   let results = $state<GeoRecord[]>([]);
   let fromCache = $state(false);
+  let showAllSources = $state(false);
+  let detectingMode = $state<"direct" | "proxy" | null>(null);
 
   const samples = ["8.8.8.8", "1.1.1.1", "2001:4860:4860::8888", "github.com"];
 
@@ -57,6 +78,39 @@
   let activeSelectedIds = $derived(
     selectedIds.filter((id) => providers.some((p) => p.id === id))
   );
+
+  let activeProviders = $derived(
+    activeSelectedIds.length > 0
+      ? providers.filter((p) => activeSelectedIds.includes(p.id))
+      : providers.filter((p) => defaultEnabledIds.includes(p.id))
+  );
+
+  let visibleProviders = $derived(
+    showAllSources || activeProviders.length === 0 ? providers : activeProviders
+  );
+
+  async function pasteToSearch() {
+    const clip = (await readClipboardText()).trim();
+    if (!clip) {
+      notify(t(lang, "clipboardEmpty"), true);
+      return;
+    }
+    query = clip;
+  }
+
+  async function detectAndLookupMyIp(viaProxy: boolean) {
+    detectingMode = viaProxy ? "proxy" : "direct";
+    try {
+      const detected = await api.detectMyIp(viaProxy);
+      query = detected.ip;
+      notify(`${detected.ip} (${detected.method})`);
+      await runLookup();
+    } catch (err) {
+      notify(String(err), true);
+    } finally {
+      detectingMode = null;
+    }
+  }
 
   function saveSelectedIds(ids: string[]) {
     selectedIds = ids;
@@ -160,8 +214,17 @@
           bind:value={query}
           placeholder={t(lang, "lookupPlaceholder")}
           dir="ltr"
-          class="input-base ps-10 font-mono"
+          class="input-base ps-10 pe-10 font-mono"
         />
+        <button
+          type="button"
+          onclick={pasteToSearch}
+          title={t(lang, "pasteBtn")}
+          aria-label={t(lang, "pasteBtn")}
+          class="absolute top-1/2 end-2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-500/15 hover:text-sky-500"
+        >
+          <ClipboardPaste class="h-4 w-4" />
+        </button>
       </div>
       <button type="submit" disabled={loading} class="btn-primary sm:px-6">
         <Zap class="h-4 w-4" />
@@ -170,6 +233,26 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-2 text-xs">
+      <button
+        type="button"
+        disabled={detectingMode !== null}
+        onclick={() => detectAndLookupMyIp(false)}
+        class="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 font-medium text-sky-600 transition hover:bg-sky-500/25 disabled:opacity-50 dark:text-sky-300"
+      >
+        <LocateFixed class="h-3.5 w-3.5 {detectingMode === 'direct' ? 'animate-spin' : ''}" />
+        {detectingMode === "direct" ? "..." : t(lang, "myIpBtn")}
+      </button>
+      {#if hasProxy}
+        <button
+          type="button"
+          disabled={detectingMode !== null}
+          onclick={() => detectAndLookupMyIp(true)}
+          class="inline-flex items-center gap-1.5 rounded-lg border border-violet-500/40 bg-violet-500/15 px-2.5 py-1 font-medium text-violet-600 transition hover:bg-violet-500/25 disabled:opacity-50 dark:text-violet-300"
+        >
+          <ShieldCheck class="h-3.5 w-3.5 {detectingMode === 'proxy' ? 'animate-spin' : ''}" />
+          {detectingMode === "proxy" ? "..." : t(lang, "proxyIpBtn")}
+        </button>
+      {/if}
       {#each samples as s}
         <button
           type="button"
@@ -185,23 +268,40 @@
     </div>
 
     <div class="border-t border-slate-200/70 pt-3 dark:border-slate-800/80">
-      <div class="mb-2 flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+      <div class="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
         <span>{t(lang, "sourcesLabel")}</span>
-        {#if activeSelectedIds.length > 0}
-          <button
-            type="button"
-            onclick={() => saveSelectedIds([])}
-            class="text-[11px] font-medium text-sky-500 hover:underline"
-          >
-            {t(lang, "resetSelection")}
-          </button>
-        {/if}
+        <div class="flex items-center gap-3">
+          {#if activeSelectedIds.length > 0}
+            <button
+              type="button"
+              onclick={() => saveSelectedIds([])}
+              class="text-[11px] font-medium text-sky-500 hover:underline"
+            >
+              {t(lang, "resetSelection")}
+            </button>
+          {/if}
+          {#if providers.length > activeProviders.length}
+            <button
+              type="button"
+              onclick={() => (showAllSources = !showAllSources)}
+              class="inline-flex items-center gap-1 rounded-lg border border-slate-300/70 px-2 py-0.5 text-[11px] font-medium text-slate-600 transition hover:border-sky-500/50 hover:text-sky-500 dark:border-slate-700 dark:text-slate-300"
+            >
+              {#if showAllSources}
+                <span>{t(lang, "hideAllSources")}</span>
+                <ChevronUp class="h-3.5 w-3.5" />
+              {:else}
+                <span>{t(lang, "showAllSources")} ({providers.length})</span>
+                <ChevronDown class="h-3.5 w-3.5" />
+              {/if}
+            </button>
+          {/if}
+        </div>
       </div>
       {#if providers.length === 0}
         <p class="text-xs text-amber-600 dark:text-amber-400">{t(lang, "noSourcesHint")}</p>
       {:else}
         <div class="flex flex-wrap gap-2">
-          {#each providers as p}
+          {#each visibleProviders as p (p.id)}
             {@const pinned = activeSelectedIds.includes(p.id)}
             {@const autoActive = activeSelectedIds.length === 0 && defaultEnabledIds.includes(p.id)}
             <button

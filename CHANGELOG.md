@@ -4,6 +4,23 @@ All notable changes to **GeoForge Studio** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-15
+
+### Added
+- **Smart Universal Target Extractor (`geo-core`):** Extracts IPv4, IPv6, and domains from arbitrary messy text, proxy URIs (`vless://`, `trojan://`, `socks5://`), URLs with auth/ports/paths, `ip:port`, CIDRs, server logs, mixed Persian/English prose, and defanged IOCs (`8[.]8[.]8[.]8`, `hxxps://...`), while filtering out file extensions and version numbers. Used automatically in Lookup, Batch, and Local API.
+- **Minimal Paste Buttons:** Added unobtrusive clipboard paste controls to Lookup, Batch, Reverse Lookup, and API Live Test inputs.
+- **3-Layer "My IP" Detector:** One-click `My IP` button in Lookup that detects your public IP via local **Router UPnP IGD** (works even without external internet!), **RFC 5389 STUN** over UDP, optional custom domestic echo URL in Settings, and lightweight HTTP echo fallbacks.
+- **Collapsible Source Selector in Lookup:** Displays only active sources by default with a compact `All Sources (N)` dropdown toggle.
+- **Local GeoForge V3 `.zip` Import:** Desktop file picker now also accepts `.zip` GeoForge V3 archives directly.
+
+### Changed
+- **Backend DRY & SRP Refactor:** Split `commands.rs` into modular `commands/{lookup,databases,apis,system}.rs` and extracted shared `service.rs` batch/query logic reused by both UI commands and `local_server.rs`.
+- **Clean Default API List:** Removed the unconfigured `GeoForge Worker API` placeholder from default presets and added a one-click `+ GeoForge Worker` template button in the APIs view.
+
+### Fixed
+- **Android SVG Logo Rendering:** Generated unique per-instance `<defs>` gradient IDs in `BrandLogo.svelte` so logos render with full colors in the Android header and About view (previously broken by hidden desktop sidebar SVG ID collision).
+- **Android Databases View:** Replaced the unsupported Android folder picker button with clear guidance to download databases directly via the Database Hub.
+
 ## [1.1.0] - 2026-12-15
 
 ### Added
@@ -40,3 +57,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [1.0.0]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.0.0
 [1.0.1]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.0.1
 [1.1.0]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.1.0
+[1.2.0]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.2.0

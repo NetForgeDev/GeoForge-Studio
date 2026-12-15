@@ -4,49 +4,9 @@ use crate::config::{
     ApiAuth, ApiProviderConfig, BatchConfig, BatchRequestStyle, HttpMethod, ResponseMapping,
 };
 
-/// Returns ready-to-use configurable API provider templates.
+/// Returns ready-to-use configurable API provider templates (no broken placeholder URLs).
 pub fn builtin_presets() -> Vec<ApiProviderConfig> {
     vec![
-        ApiProviderConfig {
-            id: "geoforge-worker".into(),
-            name: "GeoForge Worker API".into(),
-            enabled: false,
-            url_template: "https://geoforge.your-subdomain.workers.dev/{token}/{ip}".into(),
-            method: HttpMethod::Get,
-            auth: ApiAuth::PathToken {
-                token: String::new(),
-            },
-            headers: HashMap::new(),
-            body_template: None,
-            batch: Some(BatchConfig {
-                url_template: "https://geoforge.your-subdomain.workers.dev/{token}/batch".into(),
-                style: BatchRequestStyle::ObjectField,
-                body_key: "ips".into(),
-                response_items_path: Some("results".into()),
-                max_items: 500,
-            }),
-            timeout_ms: 8000,
-            proxy: None,
-            mapping: ResponseMapping {
-                success_path: Some("success".into()),
-                success_equals: Some("true".into()),
-                error_message_path: Some("message".into()),
-                ip: Some("ip".into()),
-                continent: Some("continent".into()),
-                continent_code: Some("continent_code".into()),
-                country: Some("country".into()),
-                country_code: Some("country_code".into()),
-                region: Some("region".into()),
-                city: Some("city".into()),
-                latitude: Some("latitude".into()),
-                longitude: Some("longitude".into()),
-                lat_lon_csv: None,
-                timezone: Some("timezone".into()),
-                asn: Some("asn".into()),
-                isp: Some("isp".into()),
-                is_datacenter: Some("is_datacenter".into()),
-            },
-        },
         ApiProviderConfig {
             id: "ipwhois".into(),
             name: "ipwho.is (Free HTTPS)".into(),

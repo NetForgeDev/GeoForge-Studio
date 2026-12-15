@@ -40,16 +40,18 @@ pub struct AppSettings {
     pub theme: String,
     #[serde(default)]
     pub proxy: Option<String>,
+    #[serde(default = "default_true")]
+    pub proxy_remote_dns: bool,
     #[serde(default = "default_doh")]
     pub doh_url: String,
     #[serde(default)]
     pub dns: DnsConfig,
-    #[serde(default)]
-    pub github_token: Option<String>,
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
     #[serde(default = "default_history_limit")]
     pub history_limit: usize,
+    #[serde(default)]
+    pub custom_my_ip_url: Option<String>,
 }
 
 fn default_lang() -> String {
@@ -127,13 +129,35 @@ impl Default for AppSettings {
             language: default_lang(),
             theme: default_theme(),
             proxy: None,
+            proxy_remote_dns: true,
             doh_url: default_doh(),
             dns: DnsConfig::default(),
-            github_token: None,
             auto_check_updates: true,
             history_limit: default_history_limit(),
+            custom_my_ip_url: None,
         }
     }
+}
+
+impl AppSettings {
+    /// Returns the effective proxy URL, upgrading `socks5://` to `socks5h://` when
+    /// remote DNS resolution via SOCKS5 is enabled (prevents local DNS poisoning/filtering).
+    pub fn effective_proxy(&self) -> Option<String> {
+        normalize_proxy_url(self.proxy.as_deref(), self.proxy_remote_dns)
+    }
+}
+
+pub fn normalize_proxy_url(raw: Option<&str>, remote_dns: bool) -> Option<String> {
+    let trimmed = raw?.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if remote_dns {
+        if let Some(rest) = trimmed.strip_prefix("socks5://") {
+            return Some(format!("socks5h://{rest}"));
+        }
+    }
+    Some(trimmed.to_string())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -175,10 +199,17 @@ impl InnerState {
         let _ = fs::create_dir_all(data_dir.join("databases"));
         let config_path = data_dir.join("config.json");
 
-        let config: AppConfig = fs::read_to_string(&config_path)
+        let mut config: AppConfig = fs::read_to_string(&config_path)
             .ok()
             .and_then(|raw| serde_json::from_str(&raw).ok())
             .unwrap_or_default();
+
+        // Prune legacy unconfigured placeholder GeoForge Worker preset automatically
+        config.api_providers.retain(|a| {
+            !(a.id == "geoforge-worker"
+                && !a.enabled
+                && a.url_template.contains("your-subdomain.workers.dev"))
+        });
 
         let mut state = Self {
             data_dir,
@@ -209,7 +240,7 @@ impl InnerState {
         self.api_providers.clear();
         self.load_errors.clear();
 
-        let global_proxy = self.config.settings.proxy.clone();
+        let global_proxy = self.config.settings.effective_proxy();
 
         for db_cfg in &self.config.offline_dbs {
             match OfflineDb::open_auto(&db_cfg.id, &db_cfg.name, Path::new(&db_cfg.path)) {

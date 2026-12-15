@@ -402,51 +402,9 @@ async fn handle_batch(
 
     let (offline_opt, api_opt, dns_cfg, proxy) = resolve_provider(&shared.inner, source_hint).await;
     if let Some((sid, db)) = offline_opt {
-        let mut dns_cache: HashMap<String, Result<String, String>> = HashMap::new();
-        let need_dns = items.iter().any(|q| normalize_ip(q).is_none());
-        let resolver = if need_dns {
-            DnsResolver::new(dns_cfg, proxy.as_deref()).ok()
-        } else {
-            None
-        };
-
-        let mut pairs = Vec::with_capacity(items.len());
-        for q in items {
-            if normalize_ip(&q).is_some() {
-                pairs.push((q.clone(), Ok(q)));
-            } else if let Some(c) = dns_cache.get(&q) {
-                pairs.push((q, c.clone()));
-            } else if let Some(ref res) = resolver {
-                let r = res
-                    .resolve_to_ip(&q)
-                    .await
-                    .map(|ip| ip.to_string())
-                    .map_err(|e| e.to_string());
-                dns_cache.insert(q.clone(), r.clone());
-                pairs.push((q, r));
-            } else {
-                pairs.push((q, Err("DNS resolver unavailable".into())));
-            }
-        }
-
-        let results: Vec<GeoRecord> = tokio::task::spawn_blocking(move || {
-            pairs
-                .into_iter()
-                .map(|(orig, target)| match target {
-                    Ok(ip_str) => match db.lookup_sync(&ip_str) {
-                        Ok(mut r) => {
-                            r.query = orig;
-                            r
-                        }
-                        Err(e) => GeoRecord::failure(&sid, Some(ip_str), orig, None, e.to_string()),
-                    },
-                    Err(err) => GeoRecord::failure(&sid, None, orig, None, err),
-                })
-                .collect()
-        })
-        .await
-        .unwrap_or_default();
-
+        let results = crate::service::run_offline_batch(db, sid, items, dns_cfg, proxy)
+            .await
+            .unwrap_or_default();
         return json_resp(
             StatusCode::OK,
             json!({ "success": true, "count": results.len(), "results": results }),
@@ -588,7 +546,7 @@ async fn resolve_provider(
 ) {
     let guard = inner.read().await;
     let dns = guard.config.settings.dns.clone();
-    let proxy = guard.config.settings.proxy.clone();
+    let proxy = guard.config.settings.effective_proxy();
 
     if let Some(id) = source_hint.filter(|s| !s.trim().is_empty()) {
         if let Some(db) = guard.offline_dbs.get(id) {

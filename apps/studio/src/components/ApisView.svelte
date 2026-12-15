@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Plus, Save, Play, Trash2 } from "@lucide/svelte";
-  import { api, formatLatency } from "../lib/api";
+  import { Plus, Save, Play, Trash2, ClipboardPaste } from "@lucide/svelte";
+  import { api, formatLatency, readClipboardText } from "../lib/api";
   import { t, type Lang } from "../lib/i18n";
   import type { ApiAuth, ApiProviderConfig, GeoRecord } from "../lib/types";
   import ConfirmModal from "./ConfirmModal.svelte";
@@ -63,6 +63,56 @@
       },
     };
     testResult = null;
+  }
+
+  function createGeoForgeWorker() {
+    draft = {
+      id: "geoforge-worker",
+      name: "GeoForge Worker API",
+      enabled: true,
+      url_template: "https://geoforge.your-subdomain.workers.dev/{token}/{ip}",
+      method: "GET",
+      auth: { type: "path_token", token: "" },
+      headers: {},
+      body_template: null,
+      batch: {
+        url_template: "https://geoforge.your-subdomain.workers.dev/{token}/batch",
+        style: "object_field",
+        body_key: "ips",
+        response_items_path: "results",
+        max_items: 500,
+      },
+      timeout_ms: 8000,
+      proxy: null,
+      mapping: {
+        success_path: "success",
+        success_equals: "true",
+        error_message_path: "message",
+        ip: "ip",
+        continent: "continent",
+        continent_code: "continent_code",
+        country: "country",
+        country_code: "country_code",
+        region: "region",
+        city: "city",
+        latitude: "latitude",
+        longitude: "longitude",
+        timezone: "timezone",
+        asn: "asn",
+        isp: "isp",
+        is_datacenter: "is_datacenter",
+      },
+    };
+    testResult = null;
+  }
+
+  async function pasteTestIp() {
+    const clip = (await readClipboardText()).trim();
+    if (!clip) {
+      notify(t(lang, "clipboardEmpty"), true);
+      return;
+    }
+    testIp = clip;
   }
 
   function switchAuthType(kind: ApiAuth["type"]) {
@@ -137,12 +187,17 @@
 
 <div class="grid min-w-0 gap-5 lg:grid-cols-12">
   <div class="glass-card min-w-0 p-4 lg:col-span-4 space-y-3">
-    <div class="flex items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="text-sm font-semibold">{t(lang, "apisTitle")}</h2>
-      <button type="button" onclick={createNew} class="btn-primary shrink-0 whitespace-nowrap px-3 py-1.5 text-xs">
-        <Plus class="h-3.5 w-3.5" />
-        {t(lang, "newApi")}
-      </button>
+      <div class="flex flex-wrap gap-1.5">
+        <button type="button" onclick={createGeoForgeWorker} class="btn-secondary shrink-0 whitespace-nowrap px-2.5 py-1.5 text-[11px]">
+          {t(lang, "addGeoForgeWorker")}
+        </button>
+        <button type="button" onclick={createNew} class="btn-primary shrink-0 whitespace-nowrap px-3 py-1.5 text-xs">
+          <Plus class="h-3.5 w-3.5" />
+          {t(lang, "newApi")}
+        </button>
+      </div>
     </div>
 
     <div class="space-y-2">
@@ -212,6 +267,7 @@
         <div class="flex flex-wrap items-center gap-3">
           <span class="text-xs font-medium">Auth Mode:</span>
           <select
+            aria-label="Auth Mode"
             value={draft.auth.type}
             onchange={(e) => switchAuthType(e.currentTarget.value as ApiAuth["type"])}
             class="input-base w-auto py-1 text-xs"
@@ -304,7 +360,7 @@
           <div dir="ltr">
             <label>
               Per-API Proxy Override (optional)
-              <input bind:value={draft.proxy} placeholder="socks5://127.0.0.1:10808" class="input-base mt-1 py-1 font-mono text-xs" />
+              <input bind:value={draft.proxy} placeholder="socks5h://127.0.0.1:10808" class="input-base mt-1 py-1 font-mono text-xs" />
             </label>
           </div>
         </div>
@@ -312,7 +368,18 @@
 
       <div class="border-t border-slate-200 pt-3 dark:border-slate-800 space-y-3">
         <div class="flex flex-wrap gap-2">
-          <input type="text" bind:value={testIp} dir="ltr" class="input-base min-w-0 flex-1 sm:max-w-44 py-1.5 font-mono text-xs" />
+          <div class="relative min-w-0 flex-1 sm:max-w-52">
+            <input aria-label="Test IP" type="text" bind:value={testIp} dir="ltr" class="input-base pe-9 py-1.5 font-mono text-xs" />
+            <button
+              type="button"
+              onclick={pasteTestIp}
+              title={t(lang, "pasteBtn")}
+              aria-label={t(lang, "pasteBtn")}
+              class="absolute top-1/2 end-1.5 -translate-y-1/2 rounded-lg p-1 text-slate-400 transition hover:bg-slate-500/15 hover:text-sky-500"
+            >
+              <ClipboardPaste class="h-3.5 w-3.5" />
+            </button>
+          </div>
           <button type="button" onclick={runTest} disabled={testing} class="btn-secondary py-1.5 text-xs">
             <Play class="h-3.5 w-3.5 text-emerald-500" />
             {testing ? "..." : t(lang, "testApi")}

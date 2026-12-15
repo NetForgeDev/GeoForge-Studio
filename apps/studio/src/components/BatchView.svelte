@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Play, Download, Sparkles } from "@lucide/svelte";
-  import { api, formatLatency, saveTextWithDialog } from "../lib/api";
+  import { Play, Download, Sparkles, ClipboardPaste } from "@lucide/svelte";
+  import { api, formatLatency, readClipboardText, saveTextWithDialog } from "../lib/api";
   import { t, type Lang } from "../lib/i18n";
   import type { GeoRecord, ProviderMeta } from "../lib/types";
   import CountryFlag from "./CountryFlag.svelte";
@@ -26,17 +26,27 @@
     }
   });
 
-  function extractFromLogs() {
-    const matches = inputText.match(
-      /(?:\b(?:\d{1,3}\.){3}\d{1,3}\b|(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}|\b(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}\b)/g
-    );
-    if (!matches || matches.length === 0) {
-      notify("No IPs or domains detected", true);
+  async function pasteInput() {
+    const clip = await readClipboardText();
+    if (!clip.trim()) {
+      notify(t(lang, "clipboardEmpty"), true);
       return;
     }
-    const unique = Array.from(new Set(matches));
-    inputText = unique.join("\n");
-    notify(`Extracted ${unique.length} unique targets`);
+    inputText = clip;
+  }
+
+  async function extractFromLogs() {
+    try {
+      const unique = await api.extractTargets(inputText);
+      if (unique.length === 0) {
+        notify("No IPs or domains detected", true);
+        return;
+      }
+      inputText = unique.join("\n");
+      notify(`Extracted ${unique.length} unique targets`);
+    } catch (err) {
+      notify(String(err), true);
+    }
   }
 
   async function runBatch() {
@@ -44,15 +54,20 @@
       notify(t(lang, "noSourcesHint"), true);
       return;
     }
-    const lines = inputText
-      .split(/[\r\n,;\s]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (lines.length === 0) return;
+    if (!inputText.trim()) return;
 
     running = true;
     try {
-      records = await api.lookupBatch(lines, selectedSource);
+      const extracted = await api.extractTargets(inputText);
+      const targets =
+        extracted.length > 0
+          ? extracted
+          : inputText
+              .split(/[\r\n,;\s]+/)
+              .map((s) => s.trim())
+              .filter(Boolean);
+      if (targets.length === 0) return;
+      records = await api.lookupBatch(targets, selectedSource);
     } catch (err) {
       notify(String(err), true);
     } finally {
@@ -84,6 +99,15 @@
             <option value={p.id}>{p.name}</option>
           {/each}
         </select>
+        <button
+          type="button"
+          onclick={pasteInput}
+          title={t(lang, "pasteBtn")}
+          class="btn-secondary py-1.5 text-xs"
+        >
+          <ClipboardPaste class="h-3.5 w-3.5" />
+          {t(lang, "pasteBtn")}
+        </button>
         <button type="button" onclick={extractFromLogs} class="btn-secondary py-1.5 text-xs">
           <Sparkles class="h-3.5 w-3.5" />
           {t(lang, "extractBtn")}

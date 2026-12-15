@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Shield, Copy, Download, Search } from "@lucide/svelte";
-  import { api, formatLatency, saveTextWithDialog } from "../lib/api";
+  import { Shield, Copy, Download, Search, ClipboardPaste } from "@lucide/svelte";
+  import { api, formatLatency, readClipboardText, saveTextWithDialog } from "../lib/api";
   import { t, type Lang } from "../lib/i18n";
   import type {
     FirewallExportFormat,
@@ -99,6 +99,15 @@
       notify(t(lang, "savedOk"));
     }
   }
+
+  async function pasteQuery() {
+    const clip = (await readClipboardText()).trim();
+    if (!clip) {
+      notify(t(lang, "clipboardEmpty"), true);
+      return;
+    }
+    query = clip;
+  }
 </script>
 
 <div class="space-y-5">
@@ -129,13 +138,24 @@
           <option value="city">City</option>
         </select>
 
-        <input
-          type="text"
-          bind:value={query}
-          dir="ltr"
-          placeholder="IR, AS15169, Cloudflare..."
-          class="input-base font-mono text-xs"
-        />
+        <div class="relative">
+          <input
+            type="text"
+            bind:value={query}
+            dir="ltr"
+            placeholder="IR, AS15169, Cloudflare..."
+            class="input-base pe-9 font-mono text-xs"
+          />
+          <button
+            type="button"
+            onclick={pasteQuery}
+            title={t(lang, "pasteBtn")}
+            aria-label={t(lang, "pasteBtn")}
+            class="absolute top-1/2 end-1.5 -translate-y-1/2 rounded-lg p-1 text-slate-400 transition hover:bg-slate-500/15 hover:text-sky-500"
+          >
+            <ClipboardPaste class="h-3.5 w-3.5" />
+          </button>
+        </div>
 
         <select bind:value={ipVersion} class="input-base text-xs">
           <option value="both">IPv4 + IPv6</option>

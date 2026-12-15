@@ -7,6 +7,7 @@ import type {
   AppSettings,
   AppUpdateInfo,
   AppUpdateProgress,
+  DetectedIp,
   DnsConfig,
   DnsTestResult,
   DownloadProgress,
@@ -25,11 +26,13 @@ import type {
 export const api = {
   getStudioState: () => invoke<StudioSnapshot>("get_studio_state"),
   checkAppUpdate: () => invoke<AppUpdateInfo>("check_app_update"),
+  detectMyIp: (viaProxy = false) => invoke<DetectedIp>("detect_my_ip", { viaProxy }),
   installAppUpdate: () => invoke<string>("install_app_update"),
   lookupMulti: (query: string, sourceIds: string[]) =>
     invoke<GeoRecord[]>("lookup_multi", { query, sourceIds }),
   lookupBatch: (queries: string[], sourceId: string) =>
     invoke<GeoRecord[]>("lookup_batch", { queries, sourceId }),
+  extractTargets: (text: string) => invoke<string[]>("extract_targets", { text }),
   reverseLookup: (sourceId: string, query: ReverseQuery) =>
     invoke<ReverseResult>("reverse_lookup", { sourceId, query }),
   exportReverseRules: (result: ReverseResult, format: FirewallExportFormat) =>
@@ -82,7 +85,7 @@ export async function pickLocalPath(directory: boolean): Promise<string | null> 
     multiple: false,
     filters: directory
       ? undefined
-      : [{ name: "GeoIP Databases", extensions: ["mmdb", "bin", "csv", "tsv", "txt"] }],
+      : [{ name: "GeoIP Databases", extensions: ["zip", "mmdb", "bin", "csv", "tsv", "txt"] }],
   });
   return typeof picked === "string" ? picked : null;
 }
@@ -103,6 +106,14 @@ export async function openExternalUrl(url: string): Promise<void> {
     await openUrl(url);
   } catch {
     window.open(url, "_blank", "noopener,noreferrer");
+  }
+}
+
+export async function readClipboardText(): Promise<string> {
+  try {
+    return (await navigator.clipboard.readText()) ?? "";
+  } catch {
+    return "";
   }
 }
 

@@ -272,6 +272,7 @@
               ...snapshot.api_providers.filter((a) => a.enabled).map((a) => a.id),
             ]}
             historyLimit={snapshot.settings.history_limit ?? 100}
+            hasProxy={Boolean(snapshot.settings.proxy?.trim())}
             {notify}
           />
         {:else if activeTab === "batch"}
@@ -281,6 +282,7 @@
         {:else if activeTab === "databases"}
           <DatabasesView
             {lang}
+            isMobile={snapshot.is_mobile}
             offlineDbs={snapshot.offline_dbs}
             providers={snapshot.providers}
             catalog={snapshot.catalog}

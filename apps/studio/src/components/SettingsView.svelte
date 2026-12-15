@@ -61,11 +61,12 @@
     language: "en",
     theme: "midnight",
     proxy: "",
+    proxy_remote_dns: true,
     doh_url: "https://cloudflare-dns.com/dns-query",
     dns: { ...defaultDns },
-    github_token: "",
     auto_check_updates: true,
     history_limit: 100,
+    custom_my_ip_url: "",
   });
   let dnsTestHost = $state("github.com");
   let testingDns = $state(false);
@@ -77,6 +78,7 @@
       language: settings.language,
       theme: normalizeTheme(settings.theme),
       proxy: settings.proxy || "",
+      proxy_remote_dns: settings.proxy_remote_dns ?? true,
       doh_url: settings.doh_url,
       dns: {
         protocol: incomingDns.protocol ?? "doh",
@@ -86,9 +88,9 @@
         ip_preference: incomingDns.ip_preference ?? "v4_first",
         timeout_ms: incomingDns.timeout_ms ?? 5000,
       },
-      github_token: settings.github_token || "",
       auto_check_updates: settings.auto_check_updates ?? true,
       history_limit: settings.history_limit ?? 100,
+      custom_my_ip_url: settings.custom_my_ip_url || "",
     };
   });
 
@@ -98,7 +100,7 @@
       await api.saveSettings({
         ...plain,
         proxy: plain.proxy?.trim() || null,
-        github_token: plain.github_token?.trim() || null,
+        custom_my_ip_url: plain.custom_my_ip_url?.trim() || null,
         doh_url: plain.dns.protocol === "doh" && plain.dns.server ? plain.dns.server : plain.doh_url,
         dns: {
           ...plain.dns,
@@ -227,14 +229,26 @@
         type="text"
         bind:value={draft.proxy}
         dir="ltr"
-        placeholder="socks5://127.0.0.1:10808 or http://127.0.0.1:8080"
+        placeholder="socks5h://127.0.0.1:10808 or http://127.0.0.1:8080"
         class="input-base font-mono text-xs"
       />
+      <label class="mt-2 flex cursor-pointer items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+        <input type="checkbox" bind:checked={draft.proxy_remote_dns} class="h-3.5 w-3.5 accent-sky-600" />
+        <span>{t(lang, "proxyRemoteDnsLabel")}</span>
+      </label>
     </div>
 
+
     <div>
-      <label for="settings-gh-token" class="mb-1 block text-xs text-slate-500">GitHub Token (optional, avoids API rate limit)</label>
-      <input id="settings-gh-token" type="password" bind:value={draft.github_token} dir="ltr" class="input-base font-mono text-xs" />
+      <label for="settings-myip-url" class="mb-1 block text-xs text-slate-500">{t(lang, "customMyIpLabel")}</label>
+      <input
+        id="settings-myip-url"
+        type="text"
+        bind:value={draft.custom_my_ip_url}
+        dir="ltr"
+        placeholder="https://my-domestic-server.ir/ip"
+        class="input-base font-mono text-xs"
+      />
     </div>
 
     <label class="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200/80 px-3.5 py-2.5 text-xs font-medium dark:border-slate-800">

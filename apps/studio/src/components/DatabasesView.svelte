@@ -22,6 +22,7 @@
 
   let {
     lang,
+    isMobile,
     offlineDbs,
     providers,
     catalog,
@@ -31,6 +32,7 @@
     notify,
   }: {
     lang: Lang;
+    isMobile: boolean;
     offlineDbs: OfflineDbConfig[];
     providers: ProviderMeta[];
     catalog: DbCatalogEntry[];
@@ -208,17 +210,24 @@
   <section class="glass-card p-5 space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h2 class="text-base font-semibold">{t(lang, "installedDbs")}</h2>
-      <div class="flex flex-wrap gap-2">
-        <button type="button" onclick={() => addLocal(true)} class="btn-secondary text-xs">
-          <FolderOpen class="h-4 w-4 text-sky-500" />
-          {t(lang, "addFolderBtn")}
-        </button>
-        <button type="button" onclick={() => addLocal(false)} class="btn-secondary text-xs">
-          <FilePlus class="h-4 w-4 text-emerald-500" />
-          {t(lang, "addFileBtn")}
-        </button>
-      </div>
+      {#if !isMobile}
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick={() => addLocal(true)} class="btn-secondary text-xs">
+            <FolderOpen class="h-4 w-4 text-sky-500" />
+            {t(lang, "addFolderBtn")}
+          </button>
+          <button type="button" onclick={() => addLocal(false)} class="btn-secondary text-xs">
+            <FilePlus class="h-4 w-4 text-emerald-500" />
+            {t(lang, "addFileBtnZip")}
+          </button>
+        </div>
+      {/if}
     </div>
+    {#if isMobile}
+      <p class="rounded-xl border border-sky-500/25 bg-sky-500/10 px-3 py-2 text-xs text-sky-600 dark:text-sky-300">
+        {t(lang, "androidDbHint")}
+      </p>
+    {/if}
 
     {#if offlineDbs.length === 0}
       <p class="text-xs text-slate-500">No offline databases registered yet. Download one below or add a local folder/file.</p>

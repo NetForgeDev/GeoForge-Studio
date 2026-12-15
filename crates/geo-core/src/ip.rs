@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 const DC_KEYWORDS: &[&str] = &[
@@ -51,6 +52,15 @@ const DC_KEYWORDS: &[&str] = &[
     "cloud",
 ];
 
+const FILE_EXT_DENYLIST: &[&str] = &[
+    "json", "yaml", "yml", "toml", "xml", "html", "htm", "css", "js", "ts", "mjs", "cjs",
+    "svelte", "vue", "jsx", "tsx", "rs", "py", "php", "go", "java", "kt", "c", "cpp", "h", "sh",
+    "bat", "ps1", "exe", "msi", "dmg", "deb", "rpm", "apk", "appimage", "bin", "mmdb", "csv",
+    "tsv", "txt", "log", "md", "zip", "gz", "tar", "7z", "rar", "png", "jpg", "jpeg", "gif",
+    "svg", "webp", "ico", "woff", "woff2", "ttf", "otf", "pdf", "mp4", "mp3", "sqlite", "db",
+    "lock", "bak", "tmp", "part", "flag", "keystore", "jks",
+];
+
 /// Parses raw IPs, bracketed IPv6 (`[::1]:443`), `ip:port`, and URLs pointing to IP literals,
 /// normalizing IPv4-mapped IPv6 (`::ffff:x.x.x.x`) into pure IPv4.
 pub fn normalize_ip(input: &str) -> Option<IpAddr> {
@@ -62,10 +72,16 @@ pub fn normalize_ip(input: &str) -> Option<IpAddr> {
     if let Some((_, rest)) = s.split_once("://") {
         s = rest;
     }
-    if let Some((host, _)) = s.split_once('/') {
+    if let Some((host, _)) = s.split_once('#') {
         s = host;
     }
     if let Some((host, _)) = s.split_once('?') {
+        s = host;
+    }
+    if let Some((host, _)) = s.split_once('/') {
+        s = host;
+    }
+    if let Some((_, host)) = s.rsplit_once('@') {
         s = host;
     }
 
@@ -171,6 +187,138 @@ pub fn summarize_v6_range(start: u128, end: u128, limit: usize) -> Vec<String> {
     out
 }
 
+/// Extracts all unique IPv4, IPv6, and domain targets from arbitrary messy text, logs,
+/// URLs, proxy links (`vless://`, `trojan://`, `socks5://`), `ip:port`, CIDRs, or defanged IOCs.
+pub fn extract_targets_from_text(input: &str) -> Vec<String> {
+    let refanged = input
+        .replace("[.]", ".")
+        .replace("(.)", ".")
+        .replace("{.}", ".")
+        .replace("[:]", ":")
+        .replace("hxxps://", "https://")
+        .replace("hxxp://", "http://")
+        .replace("HXXPS://", "https://")
+        .replace("HXXP://", "http://");
+
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+
+    for raw_tok in refanged.split(|c: char| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                '"' | '\'' | '`' | '<' | '>' | '(' | ')' | '{' | '}' | ',' | ';' | '|' | '=' | '&' | '\\'
+            )
+    }) {
+        let tok = raw_tok.trim_matches(|c: char| matches!(c, '.' | ',' | ';' | ':' | '!' | '?'));
+        if tok.len() < 2 {
+            continue;
+        }
+        if let Some(target) = parse_token_to_target(tok) {
+            let key = target.to_ascii_lowercase();
+            if seen.insert(key) {
+                out.push(target);
+            }
+        }
+    }
+    out
+}
+
+/// Extracts the first valid IP or domain target from messy single-line input.
+pub fn extract_first_target(input: &str) -> Option<String> {
+    if let Some(ip) = normalize_ip(input) {
+        return Some(ip.to_string());
+    }
+    extract_targets_from_text(input).into_iter().next()
+}
+
+fn parse_token_to_target(tok: &str) -> Option<String> {
+    if let Some(ip) = normalize_ip(tok) {
+        return Some(ip.to_string());
+    }
+
+    let mut s = tok.trim();
+    if let Some((_, rest)) = s.split_once("://") {
+        s = rest;
+    }
+    if let Some((before, _)) = s.split_once('#') {
+        s = before;
+    }
+    if let Some((before, _)) = s.split_once('?') {
+        s = before;
+    }
+    if let Some((before, _)) = s.split_once('/') {
+        s = before;
+    }
+    if let Some((_, after_at)) = s.rsplit_once('@') {
+        s = after_at;
+    }
+
+    if let Some(ip) = normalize_ip(s) {
+        return Some(ip.to_string());
+    }
+
+    if let Some((left, right)) = s.split_once(':') {
+        if !left.contains('.') && !right.is_empty() && !right.chars().all(|c| c.is_ascii_digit()) {
+            if let Some(target) = parse_token_to_target(right) {
+                return Some(target);
+            }
+        }
+    }
+
+    let host_candidate = if s.matches(':').count() == 1 {
+        let (h, p) = s.split_once(':')?;
+        if p.chars().all(|c| c.is_ascii_digit()) && !p.is_empty() {
+            h
+        } else {
+            return None;
+        }
+    } else if s.contains(':') {
+        return None;
+    } else {
+        s
+    };
+
+    if let Some(ip) = normalize_ip(host_candidate) {
+        return Some(ip.to_string());
+    }
+
+    let clean = host_candidate.trim_matches('.').to_ascii_lowercase();
+    is_plausible_domain(&clean).then_some(clean)
+}
+
+fn is_plausible_domain(host: &str) -> bool {
+    if host.len() < 4 || host.len() > 253 || !host.contains('.') {
+        return false;
+    }
+    let labels: Vec<&str> = host.split('.').collect();
+    if labels.len() < 2 {
+        return false;
+    }
+    for label in &labels {
+        if label.is_empty() || label.len() > 63 || label.starts_with('-') || label.ends_with('-') {
+            return false;
+        }
+        if !label
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        {
+            return false;
+        }
+    }
+    let tld = *labels.last().unwrap_or(&"");
+    if !(2..=24).contains(&tld.len()) || !tld.bytes().all(|b| b.is_ascii_alphabetic()) {
+        return false;
+    }
+    if FILE_EXT_DENYLIST.contains(&tld) {
+        return false;
+    }
+    if labels.iter().all(|l| l.bytes().all(|b| b.is_ascii_digit())) {
+        return false;
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -217,6 +365,30 @@ mod tests {
         assert_eq!(
             summarize_v6_range(0, u128::MAX, 10),
             vec!["::/0".to_string()]
+        );
+    }
+
+    #[test]
+    fn extracts_targets_from_messy_logs_urls_and_proxy_links() {
+        let messy = r#"
+            سلام سرور اول: vless://uuid-123@185.199.108.153:443?security=reality#ir
+            trojan://pass@[2001:4860:4860::8888]:443#google
+            client=8.8.8.8:54321, backup=1.1.1.1/24, defanged=9[.]9[.]9[.]9
+            hxxps://Api.Cloudflare.com:8443/client/v4?x=1 admin@github.com
+            ignore: config.json v4-ranges.bin v1.2.0 999.999.1.1
+        "#;
+        let extracted = extract_targets_from_text(messy);
+        assert_eq!(
+            extracted,
+            vec![
+                "185.199.108.153",
+                "2001:4860:4860::8888",
+                "8.8.8.8",
+                "1.1.1.1",
+                "9.9.9.9",
+                "api.cloudflare.com",
+                "github.com",
+            ]
         );
     }
 }

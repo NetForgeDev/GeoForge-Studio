@@ -1,6 +1,7 @@
 mod commands;
 #[cfg(desktop)]
 mod local_server;
+mod service;
 mod state;
 mod updater;
 
@@ -66,30 +67,32 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            commands::get_studio_state,
-            commands::check_app_update,
-            commands::install_app_update,
-            commands::lookup_multi,
-            commands::lookup_batch,
-            commands::reverse_lookup,
-            commands::export_reverse_rules,
-            commands::export_records_to_csv,
-            commands::add_offline_db,
-            commands::toggle_offline_db,
-            commands::remove_offline_db,
-            commands::save_api_provider,
-            commands::delete_api_provider,
-            commands::test_api_provider,
-            commands::check_catalog_update,
-            commands::download_catalog_db,
-            commands::save_settings,
-            commands::write_text_file,
-            commands::test_dns,
-            commands::open_external_url,
-            commands::get_local_api_status,
-            commands::save_local_api_config,
-            commands::start_local_api,
-            commands::stop_local_api,
+            commands::system::get_studio_state,
+            commands::system::check_app_update,
+            commands::system::detect_my_ip,
+            commands::system::install_app_update,
+            commands::lookup::lookup_multi,
+            commands::lookup::lookup_batch,
+            commands::lookup::extract_targets,
+            commands::lookup::reverse_lookup,
+            commands::lookup::export_reverse_rules,
+            commands::lookup::export_records_to_csv,
+            commands::databases::add_offline_db,
+            commands::databases::toggle_offline_db,
+            commands::databases::remove_offline_db,
+            commands::apis::save_api_provider,
+            commands::apis::delete_api_provider,
+            commands::apis::test_api_provider,
+            commands::databases::check_catalog_update,
+            commands::databases::download_catalog_db,
+            commands::system::save_settings,
+            commands::system::write_text_file,
+            commands::system::test_dns,
+            commands::system::open_external_url,
+            commands::system::get_local_api_status,
+            commands::system::save_local_api_config,
+            commands::system::start_local_api,
+            commands::system::stop_local_api,
         ])
         .run(tauri::generate_context!())
         .expect("error while running GeoForge Studio");
