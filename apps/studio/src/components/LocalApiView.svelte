@@ -10,7 +10,7 @@
     Activity,
     Wifi,
   } from "@lucide/svelte";
-  import { api } from "../lib/api";
+  import { api, writeClipboardText } from "../lib/api";
   import { t, type Lang } from "../lib/i18n";
   import type { LocalApiConfig, LocalApiStatus, ProviderMeta } from "../lib/types";
 
@@ -129,7 +129,7 @@
   }
 
   async function copyText(value: string) {
-    await navigator.clipboard.writeText(value);
+    await writeClipboardText(value);
     notify(t(lang, "copiedOk"));
   }
 

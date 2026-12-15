@@ -114,10 +114,21 @@ export async function openExternalUrl(url: string): Promise<void> {
 
 export async function readClipboardText(): Promise<string> {
   try {
+    return (await invoke<string>("read_clipboard_text")) ?? "";
+  } catch {}
+  try {
     return (await navigator.clipboard.readText()) ?? "";
   } catch {
     return "";
   }
+}
+
+export async function writeClipboardText(text: string): Promise<void> {
+  try {
+    await invoke<void>("write_clipboard_text", { text });
+    return;
+  } catch {}
+  await navigator.clipboard.writeText(text);
 }
 
 export function formatLatency(us?: number | null): string {

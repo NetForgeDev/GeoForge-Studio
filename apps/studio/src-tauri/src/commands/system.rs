@@ -8,6 +8,7 @@ use geo_updater::{default_catalog, DbCatalogEntry};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
+use tauri_plugin_clipboard_manager::ClipboardExt;
 
 use crate::state::{normalize_proxy_url, AppSettings, AppState, LocalApiConfig, LocalApiStatus, OfflineDbConfig};
 use crate::updater::{check_for_app_update, download_and_apply_update, AppUpdateInfo};
@@ -99,6 +100,19 @@ pub async fn check_app_update(state: State<'_, AppState>) -> Result<AppUpdateInf
         (guard.config.settings.effective_proxy(), guard.is_portable)
     };
     check_for_app_update(None, proxy.as_deref(), is_portable).await
+}
+
+#[tauri::command]
+pub fn read_clipboard_text(app: AppHandle) -> Result<String, String> {
+    app.clipboard().read_text().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn write_clipboard_text(app: AppHandle, text: String) -> Result<String, String> {
+    app.clipboard()
+        .write_text(text)
+        .map(|_| String::new())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

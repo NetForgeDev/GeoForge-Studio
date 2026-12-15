@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Shield, Copy, Download, Search, ClipboardPaste } from "@lucide/svelte";
-  import { api, formatLatency, readClipboardText, saveTextWithDialog } from "../lib/api";
+  import { api, formatLatency, readClipboardText, saveTextWithDialog, writeClipboardText } from "../lib/api";
   import { t, type Lang } from "../lib/i18n";
   import type {
     FirewallExportFormat,
@@ -89,7 +89,7 @@
   }
 
   async function copyOutput() {
-    await navigator.clipboard.writeText(exportedText);
+    await writeClipboardText(exportedText);
     notify(t(lang, "copiedOk"));
   }
 

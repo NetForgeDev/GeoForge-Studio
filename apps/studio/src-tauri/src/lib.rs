@@ -49,6 +49,7 @@ pub fn run() {
         .manage(AppState::new_pending())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
             let handle = app.handle().clone();
             let (data_dir, is_portable) = resolve_storage_dir(&handle)?;
@@ -93,6 +94,8 @@ pub fn run() {
             commands::system::write_text_file,
             commands::system::test_dns,
             commands::system::open_external_url,
+            commands::system::read_clipboard_text,
+            commands::system::write_clipboard_text,
             commands::system::get_local_api_status,
             commands::system::save_local_api_config,
             commands::system::start_local_api,
