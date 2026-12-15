@@ -1,0 +1,199 @@
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use geo_api::{builtin_presets, ApiProviderConfig, DnsConfig, HttpGeoProvider};
+use geo_core::{GeoProvider, ProviderMeta};
+use geo_db::OfflineDb;
+use serde::{Deserialize, Serialize};
+use tokio::sync::RwLock;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OfflineDbConfig {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub version: Option<String>,
+    #[serde(default)]
+    pub catalog_id: Option<String>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppSettings {
+    #[serde(default = "default_lang")]
+    pub language: String,
+    #[serde(default = "default_theme")]
+    pub theme: String,
+    #[serde(default)]
+    pub proxy: Option<String>,
+    #[serde(default = "default_doh")]
+    pub doh_url: String,
+    #[serde(default)]
+    pub dns: DnsConfig,
+    #[serde(default)]
+    pub github_token: Option<String>,
+    #[serde(default = "default_true")]
+    pub auto_check_updates: bool,
+}
+
+fn default_lang() -> String {
+    "en".into()
+}
+
+fn default_theme() -> String {
+    "midnight".into()
+}
+
+
+fn default_doh() -> String {
+    "https://cloudflare-dns.com/dns-query".into()
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            language: default_lang(),
+            theme: default_theme(),
+            proxy: None,
+            doh_url: default_doh(),
+            dns: DnsConfig::default(),
+            github_token: None,
+            auto_check_updates: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppConfig {
+    #[serde(default)]
+    pub offline_dbs: Vec<OfflineDbConfig>,
+    #[serde(default = "builtin_presets")]
+    pub api_providers: Vec<ApiProviderConfig>,
+    #[serde(default)]
+    pub settings: AppSettings,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            offline_dbs: Vec::new(),
+            api_providers: builtin_presets(),
+            settings: AppSettings::default(),
+        }
+    }
+}
+
+pub struct InnerState {
+    pub data_dir: PathBuf,
+    pub is_portable: bool,
+    pub config_path: PathBuf,
+    pub config: AppConfig,
+    pub offline_dbs: HashMap<String, Arc<OfflineDb>>,
+    pub api_providers: HashMap<String, Arc<HttpGeoProvider>>,
+    pub load_errors: HashMap<String, String>,
+}
+
+impl InnerState {
+    pub fn load(data_dir: PathBuf, is_portable: bool) -> Self {
+        let _ = fs::create_dir_all(&data_dir);
+        let _ = fs::create_dir_all(data_dir.join("databases"));
+        let config_path = data_dir.join("config.json");
+
+        let config: AppConfig = fs::read_to_string(&config_path)
+            .ok()
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_default();
+
+        let mut state = Self {
+            data_dir,
+            is_portable,
+            config_path,
+            config,
+            offline_dbs: HashMap::new(),
+            api_providers: HashMap::new(),
+            load_errors: HashMap::new(),
+        };
+        state.reload_all_providers();
+        state
+    }
+
+    pub fn databases_dir(&self) -> PathBuf {
+        self.data_dir.join("databases")
+    }
+
+    pub fn save_config(&self) -> Result<(), String> {
+        let tmp = self.config_path.with_extension("json.tmp");
+        let body = serde_json::to_string_pretty(&self.config).map_err(|e| e.to_string())?;
+        fs::write(&tmp, body).map_err(|e| e.to_string())?;
+        fs::rename(&tmp, &self.config_path).map_err(|e| e.to_string())
+    }
+
+    pub fn reload_all_providers(&mut self) {
+        self.offline_dbs.clear();
+        self.api_providers.clear();
+        self.load_errors.clear();
+
+        let global_proxy = self.config.settings.proxy.clone();
+
+        for db_cfg in &self.config.offline_dbs {
+            match OfflineDb::open_auto(&db_cfg.id, &db_cfg.name, Path::new(&db_cfg.path)) {
+                Ok(db) => {
+                    self.offline_dbs.insert(db_cfg.id.clone(), Arc::new(db));
+                }
+                Err(err) => {
+                    self.load_errors.insert(db_cfg.id.clone(), err.to_string());
+                }
+            }
+        }
+
+        for api_cfg in &self.config.api_providers {
+            let mut effective = api_cfg.clone();
+            if effective.proxy.as_deref().unwrap_or("").trim().is_empty() {
+                effective.proxy = global_proxy.clone();
+            }
+            match HttpGeoProvider::new(effective) {
+                Ok(client) => {
+                    self.api_providers.insert(api_cfg.id.clone(), Arc::new(client));
+                }
+                Err(err) => {
+                    self.load_errors.insert(api_cfg.id.clone(), err.to_string());
+                }
+            }
+        }
+    }
+
+    pub fn collect_provider_metas(&self) -> Vec<ProviderMeta> {
+        let mut list = Vec::new();
+        for cfg in &self.config.offline_dbs {
+            if let Some(db) = self.offline_dbs.get(&cfg.id) {
+                let mut meta = db.metadata();
+                if meta.version.is_none() {
+                    meta.version = cfg.version.clone();
+                }
+                list.push(meta);
+            }
+        }
+        for cfg in &self.config.api_providers {
+            if let Some(api) = self.api_providers.get(&cfg.id) {
+                list.push(api.metadata());
+            }
+        }
+        list
+    }
+}
+
+pub struct AppState(pub Arc<RwLock<InnerState>>);
+
+impl AppState {
+    pub fn new(data_dir: PathBuf, is_portable: bool) -> Self {
+        Self(Arc::new(RwLock::new(InnerState::load(data_dir, is_portable))))
+    }
+}

@@ -1,0 +1,164 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+
+@font-face {
+  font-family: "IRANSansX";
+  src:
+    url("/fonts/IRANSansX-Medium.woff2") format("woff2"),
+    url("/fonts/IRANSansX-Regular.woff2") format("woff2"),
+    url("/fonts/IRANSans.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IRANSansX";
+  src:
+    url("/fonts/IRANSansX-Bold.woff2") format("woff2"),
+    url("/fonts/IRANSans-Bold.woff2") format("woff2"),
+    url("/fonts/IRANSans-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --gf-bg: #f8fafc;
+  --gf-sidebar: #ffffff;
+  --gf-header: rgba(255, 255, 255, 0.86);
+  --gf-card: rgba(255, 255, 255, 0.94);
+  --gf-input: #ffffff;
+  --gf-border: #e2e8f0;
+  --gf-border-strong: #cbd5e1;
+  --gf-text: #0f172a;
+  --gf-accent: #0284c7;
+  --gf-accent-hover: #0369a1;
+}
+
+[data-theme="midnight"] {
+  color-scheme: dark;
+  --gf-bg: #020617;
+  --gf-sidebar: #0b1224;
+  --gf-header: rgba(2, 6, 23, 0.85);
+  --gf-card: rgba(15, 23, 42, 0.78);
+  --gf-input: rgba(2, 6, 23, 0.85);
+  --gf-border: rgba(30, 41, 59, 0.85);
+  --gf-border-strong: #334155;
+  --gf-text: #f1f5f9;
+  --gf-accent: #0284c7;
+  --gf-accent-hover: #0ea5e9;
+}
+
+/* True OLED / AMOLED Pitch Black */
+[data-theme="oled"] {
+  color-scheme: dark;
+  --gf-bg: #000000;
+  --gf-sidebar: #050507;
+  --gf-header: rgba(0, 0, 0, 0.92);
+  --gf-card: #09090b;
+  --gf-input: #000000;
+  --gf-border: #1e1e24;
+  --gf-border-strong: #2e2e38;
+  --gf-text: #f4f4f5;
+  --gf-accent: #0284c7;
+  --gf-accent-hover: #0ea5e9;
+}
+
+/* Nordic Frost Dark */
+[data-theme="nord"] {
+  color-scheme: dark;
+  --gf-bg: #242933;
+  --gf-sidebar: #2b313e;
+  --gf-header: rgba(36, 41, 51, 0.9);
+  --gf-card: #2e3440;
+  --gf-input: #242933;
+  --gf-border: #3b4252;
+  --gf-border-strong: #4c566a;
+  --gf-text: #eceff4;
+  --gf-accent: #5e81ac;
+  --gf-accent-hover: #81a1c1;
+}
+
+/* Deep Emerald Obsidian */
+[data-theme="emerald"] {
+  color-scheme: dark;
+  --gf-bg: #020a08;
+  --gf-sidebar: #051410;
+  --gf-header: rgba(2, 10, 8, 0.9);
+  --gf-card: rgba(7, 24, 19, 0.88);
+  --gf-input: #020c09;
+  --gf-border: #11352b;
+  --gf-border-strong: #1b4d3e;
+  --gf-text: #ecfdf5;
+  --gf-accent: #059669;
+  --gf-accent-hover: #10b981;
+}
+
+@layer base {
+  html {
+    font-family: "Inter Variable", "Vazirmatn Variable", "Segoe UI", system-ui, sans-serif;
+  }
+  html[lang="fa"] {
+    font-family: "Vazirmatn Variable", "Inter Variable", system-ui, sans-serif;
+  }
+  body {
+    margin: 0;
+    background-color: var(--gf-bg);
+    color: var(--gf-text);
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+@layer components {
+  .app-shell {
+    background-color: var(--gf-bg);
+    color: var(--gf-text);
+  }
+
+  .app-sidebar {
+    background-color: var(--gf-sidebar);
+    border-color: var(--gf-border);
+  }
+
+  .app-header {
+    background-color: var(--gf-header);
+    border-color: var(--gf-border);
+  }
+
+  .glass-card {
+    background-color: var(--gf-card);
+    border: 1px solid var(--gf-border);
+    @apply rounded-2xl shadow-sm backdrop-blur-md;
+  }
+
+  .input-base {
+    background-color: var(--gf-input);
+    border: 1px solid var(--gf-border-strong);
+    color: var(--gf-text);
+    @apply w-full rounded-xl px-3.5 py-2 text-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 placeholder:text-slate-500;
+  }
+
+  .btn-primary {
+    background-color: var(--gf-accent);
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium text-white shadow-sm transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background-color: var(--gf-accent-hover);
+  }
+
+  .btn-secondary {
+    background-color: var(--gf-card);
+    border: 1px solid var(--gf-border-strong);
+    color: var(--gf-text);
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition hover:brightness-110 active:scale-[0.99] disabled:opacity-50;
+  }
+
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-500 transition hover:bg-rose-500/20 dark:text-rose-400;
+  }
+}

@@ -1,0 +1,194 @@
+name: Release GeoForge Studio
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  prepare-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Rust workspace unit tests
+        run: cargo test --workspace --exclude geo-studio
+
+      - name: Create standardized GitHub Release from annotated tag message
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          TAG_MSG=$(git tag -l --format='%(contents)' "$TAG" | sed '/^[[:space:]]*$/d' || true)
+          if [ -z "$TAG_MSG" ]; then
+            PREV_TAG=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)
+            if [ -n "$PREV_TAG" ]; then
+              TAG_MSG=$(git log "${PREV_TAG}..${TAG}" --pretty=format:"- %s (%h)")
+            else
+              TAG_MSG="- Initial stable release of GeoForge Studio."
+            fi
+          fi
+
+          cat <<EOF > release-body.md
+          ## GeoForge Studio ${TAG}
+
+          ${TAG_MSG}
+
+          ---
+
+          ### Downloads Guide
+
+          | Platform | Package | Notes |
+          | :--- | :--- | :--- |
+          | **Windows (Installer)** | \`.msi\` / \`.exe\` | Standard installation (stores data in \`%APPDATA%\`) |
+          | **Windows (Portable)** | \`*-windows-x64-portable.zip\` | Extract anywhere — includes \`portable.flag\` for self-contained \`data/\` folder |
+          | **macOS** | \`.dmg\` (Apple Silicon & Intel) | Native WKWebView, zero external dependencies |
+          | **Linux** | \`.AppImage\` / \`.deb\` / \`.rpm\` | Built on Ubuntu 22.04 for broad glibc compatibility |
+          | **Android** | \`*-android-arm64.apk\` | Single-codebase Tauri v2 mobile build |
+
+          > Full history: [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/${TAG}/CHANGELOG.md) • Verify integrity with \`SHA256SUMS.txt\`.
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "GeoForge Studio ${TAG}" --notes-file release-body.md
+          else
+            gh release create "$TAG" --title "GeoForge Studio ${TAG}" --notes-file release-body.md
+          fi
+
+  publish-desktop:
+    needs: prepare-release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: "--target aarch64-apple-darwin"
+          - platform: macos-latest
+            args: "--target x86_64-apple-darwin"
+          - platform: ubuntu-22.04
+            args: ""
+          - platform: windows-latest
+            args: ""
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+
+      - name: Install Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Install frontend dependencies & generate icons
+        working-directory: apps/studio
+        run: |
+          pnpm install
+          pnpm tauri icon app-icon.svg
+
+      - name: Build installers & upload to existing release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: apps/studio
+          tagName: ${{ github.ref_name }}
+          args: ${{ matrix.args }}
+
+      - name: Package & upload Windows Portable ZIP
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $stage = "portable-stage"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "target/release/geo-studio.exe" "$stage/GeoForge Studio.exe"
+          New-Item -ItemType File -Force -Path "$stage/portable.flag" | Out-Null
+          $zip = "GeoForge-Studio-${{ github.ref_name }}-windows-x64-portable.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath $zip -Force
+          gh release upload "${{ github.ref_name }}" $zip --clobber
+
+  publish-android:
+    needs: prepare-release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK & SDK
+        run: |
+          sdkmanager "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> $GITHUB_ENV
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: swatinem/rust-cache@v2
+
+      - name: Build Android APK
+        working-directory: apps/studio
+        run: |
+          pnpm install
+          pnpm tauri icon app-icon.svg
+          pnpm tauri android init --ci
+          pnpm tauri android build --apk --target aarch64
+
+      - name: Upload Android APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK=$(find apps/studio/src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          OUT="GeoForge-Studio-${{ github.ref_name }}-android-arm64.apk"
+          cp "$APK" "$OUT"
+          gh release upload "${{ github.ref_name }}" "$OUT" --clobber
+
+  publish-checksums:
+    needs: [publish-desktop, publish-android]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate & upload SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p release-assets
+          gh release download "$TAG" -D release-assets --skip-existing
+          rm -f release-assets/SHA256SUMS.txt
+          (cd release-assets && sha256sum * > ../SHA256SUMS.txt)
+          gh release upload "$TAG" SHA256SUMS.txt --clobber

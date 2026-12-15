@@ -1,0 +1,104 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import type {
+  ApiProviderConfig,
+  AppSettings,
+  AppUpdateInfo,
+  AppUpdateProgress,
+  DnsConfig,
+  DnsTestResult,
+  DownloadProgress,
+  FirewallExportFormat,
+  GeoForgeModuleSelection,
+  GeoRecord,
+  ProviderMeta,
+  ReverseQuery,
+  ReverseResult,
+  StudioSnapshot,
+  UpdateCheckResult,
+} from "./types";
+
+export const api = {
+  getStudioState: () => invoke<StudioSnapshot>("get_studio_state"),
+  checkAppUpdate: () => invoke<AppUpdateInfo>("check_app_update"),
+  installAppUpdate: () => invoke<string>("install_app_update"),
+  lookupMulti: (query: string, sourceIds: string[]) =>
+    invoke<GeoRecord[]>("lookup_multi", { query, sourceIds }),
+  lookupBatch: (queries: string[], sourceId: string) =>
+    invoke<GeoRecord[]>("lookup_batch", { queries, sourceId }),
+  reverseLookup: (sourceId: string, query: ReverseQuery) =>
+    invoke<ReverseResult>("reverse_lookup", { sourceId, query }),
+  exportReverseRules: (result: ReverseResult, format: FirewallExportFormat) =>
+    invoke<string>("export_reverse_rules", { result, format }),
+  exportRecordsCsv: (records: GeoRecord[]) =>
+    invoke<string>("export_records_to_csv", { records }),
+  addOfflineDb: (name: string, path: string) =>
+    invoke<ProviderMeta>("add_offline_db", { name, path }),
+  toggleOfflineDb: (id: string, enabled: boolean) =>
+    invoke<void>("toggle_offline_db", { id, enabled }),
+  removeOfflineDb: (id: string, deleteFiles: boolean) =>
+    invoke<void>("remove_offline_db", { id, deleteFiles }),
+  saveApiProvider: (config: ApiProviderConfig) =>
+    invoke<ProviderMeta>("save_api_provider", { config }),
+  deleteApiProvider: (id: string) => invoke<void>("delete_api_provider", { id }),
+  testApiProvider: (config: ApiProviderConfig, testIp: string) =>
+    invoke<GeoRecord>("test_api_provider", { config, testIp }),
+  checkCatalogUpdate: (entryId: string) =>
+    invoke<UpdateCheckResult>("check_catalog_update", { entryId }),
+  downloadCatalogDb: (
+    entryId: string,
+    token?: string | null,
+    modules?: GeoForgeModuleSelection | null
+  ) =>
+    invoke("download_catalog_db", {
+      entryId,
+      token: token || null,
+      modules: modules || null,
+    }),
+  saveSettings: (settings: AppSettings) => invoke<void>("save_settings", { settings }),
+  testDns: (dns: DnsConfig, proxy: string | null, host: string) =>
+    invoke<DnsTestResult>("test_dns", { dns, proxy, host }),
+  writeTextFile: (path: string, content: string) =>
+    invoke<void>("write_text_file", { path, content }),
+  onDownloadProgress: (cb: (p: DownloadProgress) => void): Promise<UnlistenFn> =>
+    listen<DownloadProgress>("db-download-progress", (e) => cb(e.payload)),
+  onAppUpdateProgress: (cb: (p: AppUpdateProgress) => void): Promise<UnlistenFn> =>
+    listen<AppUpdateProgress>("app-update-progress", (e) => cb(e.payload)),
+};
+
+export async function pickLocalPath(directory: boolean): Promise<string | null> {
+  const picked = await open({
+    directory,
+    multiple: false,
+    filters: directory
+      ? undefined
+      : [{ name: "GeoIP Databases", extensions: ["mmdb", "bin", "csv", "tsv", "txt"] }],
+  });
+  return typeof picked === "string" ? picked : null;
+}
+
+export async function saveTextWithDialog(defaultName: string, content: string): Promise<boolean> {
+  const path = await save({ defaultPath: defaultName });
+  if (!path) return false;
+  await api.writeTextFile(path, content);
+  return true;
+}
+
+export function formatLatency(us?: number | null): string {
+  if (us === undefined || us === null) return "—";
+  if (us < 1000) return `${us} µs`;
+  return `${(us / 1000).toFixed(1)} ms`;
+}
+
+export function formatBytes(bytes?: number | null): string {
+  if (!bytes) return "0 B";
+  const units = ["B", "KB", "MB", "GB"];
+  let idx = 0;
+  let val = bytes;
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024;
+    idx++;
+  }
+  return `${val.toFixed(idx === 0 ? 0 : 1)} ${units[idx]}`;
+}

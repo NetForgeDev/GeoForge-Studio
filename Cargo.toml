@@ -1,0 +1,42 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/geo-core",
+    "crates/geo-db",
+    "crates/geo-exporter",
+    "crates/geo-api",
+    "crates/geo-updater",
+    "apps/studio/src-tauri",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license-file = "LICENSE"
+authors = ["NetForgeDev"]
+repository = "https://github.com/NetForgeDev/GeoForge-Studio"
+
+[workspace.dependencies]
+async-trait = "0.1"
+flate2 = "1"
+futures-util = "0.3"
+maxminddb = "0.33"
+memmap2 = "0.9"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream", "socks"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pki-types = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+webpki-roots = "0.26"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

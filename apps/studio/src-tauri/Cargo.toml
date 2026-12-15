@@ -1,0 +1,33 @@
+[package]
+name = "geo-studio"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[lib]
+name = "geo_studio_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+futures-util.workspace = true
+geo-api = { path = "../../../crates/geo-api" }
+geo-core = { path = "../../../crates/geo-core" }
+geo-db = { path = "../../../crates/geo-db" }
+geo-exporter = { path = "../../../crates/geo-exporter" }
+geo-updater = { path = "../../../crates/geo-updater" }
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tokio.workspace = true
+zip.workspace = true
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = "2"

@@ -1,0 +1,39 @@
+GeoForge Studio Source-Available License
+
+Copyright (c) 2026 NetForgeDev. All rights reserved.
+
+1. Permitted Use
+   You are granted a non-exclusive, revocable, royalty-free license to:
+   - View, inspect, and audit the source code in this repository.
+   - Download, compile, and run GeoForge Studio for personal, educational,
+     or internal organizational use.
+   - Fork this repository on GitHub solely for personal study or submitting
+     Pull Requests back to the official NetForgeDev/GeoForge-Studio repository.
+
+2. Prohibited Actions (Requires Prior Written Permission from NetForgeDev)
+   Without explicit prior written authorization from NetForgeDev, you may NOT:
+   - Redistribute, mirror, or publish compiled binaries or modified builds
+     to third parties.
+   - Rebrand, rename, remove attribution, or represent GeoForge Studio (or
+     any derivative work) as your own product.
+   - Publish, list, or distribute GeoForge Studio (or any derivative work) on
+     any application store or marketplace (including but not limited to Google
+     Play, Apple App Store, Microsoft Store, F-Droid, CafeBazaar, Myket, or
+     similar platforms).
+   - Sell, sublicense, rent, or use GeoForge Studio as part of a commercial
+     resale or paid SaaS/product offering.
+
+3. Third-Party Components & Data
+   - Open-source dependencies (Rust crates, Tauri, Svelte, Tailwind CSS,
+     flag-icons, and SIL OFL-1.1 fonts: Inter and Vazirmatn)
+     remain governed by their respective licenses.
+   - External geolocation databases downloaded via GeoForge Studio (including
+     MaxMind GeoLite2, DB-IP Lite, IP2Location LITE, and sapics datasets)
+     remain subject to their respective providers' licenses.
+
+4. Disclaimer
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL
+   THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+   LIABILITY ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE.
