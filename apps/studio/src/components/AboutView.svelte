@@ -9,7 +9,7 @@
     ShieldCheck,
     HardDrive,
   } from "@lucide/svelte";
-  import { formatBytes } from "../lib/api";
+  import { formatBytes, openExternalUrl } from "../lib/api";
   import { t, type Lang } from "../lib/i18n";
   import type { AppUpdateInfo, AppUpdateProgress } from "../lib/types";
   import BrandLogo from "./BrandLogo.svelte";
@@ -108,17 +108,19 @@
                     : t(lang, "downloadRunInstaller")}
                 </button>
               {/if}
-              <a
-                href={appUpdate.asset_url && appUpdate.install_strategy === "open_release"
-                  ? appUpdate.asset_url
-                  : appUpdate.release_url}
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="button"
+                onclick={() =>
+                  openExternalUrl(
+                    appUpdate.asset_url && appUpdate.install_strategy === "open_release"
+                      ? appUpdate.asset_url
+                      : appUpdate.release_url
+                  )}
                 class="btn-secondary py-1.5 text-xs"
               >
                 {t(lang, "downloadRelease")}
                 <ExternalLink class="h-3.5 w-3.5" />
-              </a>
+              </button>
             </div>
           {/if}
         </div>
@@ -202,22 +204,20 @@
   <section class="glass-card p-5 space-y-3 text-xs">
     <h3 class="font-semibold text-sm">Links & Attribution</h3>
     <div class="flex flex-wrap gap-2.5">
-      <a
-        href="https://github.com/NetForgeDev/GeoForge-Studio"
-        target="_blank"
-        rel="noreferrer"
+      <button
+        type="button"
+        onclick={() => openExternalUrl("https://github.com/NetForgeDev/GeoForge-Studio")}
         class="btn-secondary py-1.5 text-xs"
       >
         GeoForge-Studio GitHub <ExternalLink class="h-3.5 w-3.5" />
-      </a>
-      <a
-        href="https://github.com/NetForgeDev/GeoForge"
-        target="_blank"
-        rel="noreferrer"
+      </button>
+      <button
+        type="button"
+        onclick={() => openExternalUrl("https://github.com/NetForgeDev/GeoForge")}
         class="btn-secondary py-1.5 text-xs"
       >
         GeoForge Weekly DBs <ExternalLink class="h-3.5 w-3.5" />
-      </a>
+      </button>
     </div>
     <p class="text-[11px] text-slate-500 dark:text-slate-400">
       Built with Rust, Tauri v2, Svelte 5, and Tailwind CSS v4. Licensed under the NetForgeDev Source-Available License (personal &amp; internal use; redistribution, rebranding, or app store publishing prohibited without written permission).

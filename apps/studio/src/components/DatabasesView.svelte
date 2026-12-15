@@ -18,6 +18,7 @@
     ProviderMeta,
     UpdateCheckResult,
   } from "../lib/types";
+  import ConfirmModal from "./ConfirmModal.svelte";
 
   let {
     lang,
@@ -39,11 +40,7 @@
     notify: (msg: string, isError?: boolean) => void;
   } = $props();
 
-  let updateChecks = $state<Record<string, UpdateCheckResult>>({});
-  let busyIds = $state<Record<string, boolean>>({});
-  let tokenInputs = $state<Record<string, string>>({});
-  let showModulesFor = $state<string | null>(null);
-  let modules = $state<GeoForgeModuleSelection>({
+  const DEFAULT_MODULES: GeoForgeModuleSelection = {
     ipv4: true,
     ipv6: true,
     country: true,
@@ -51,10 +48,82 @@
     state: true,
     city: false,
     reverse_indexes: true,
-  });
+  };
+
+  let updateChecks = $state<Record<string, UpdateCheckResult>>({});
+  let busyIds = $state<Record<string, boolean>>({});
+  let tokenInputs = $state<Record<string, string>>({});
+  let showModulesFor = $state<string | null>(null);
+  let modulesByEntry = $state<Record<string, GeoForgeModuleSelection>>({});
+  let pendingDeleteDb = $state<OfflineDbConfig | null>(null);
+  let deleteFilesToo = $state(false);
 
   function metaFor(id: string): ProviderMeta | undefined {
     return providers.find((p) => p.id === id);
+  }
+
+  function installedModulesFor(entryId: string): GeoForgeModuleSelection | null {
+    const db = offlineDbs.find((d) => d.id === entryId);
+    if (!db) return null;
+    if (db.modules) return { ...db.modules };
+    const meta = metaFor(entryId);
+    if (meta) {
+      return {
+        ipv4: meta.capabilities.ipv4,
+        ipv6: meta.capabilities.ipv6,
+        country: meta.capabilities.country,
+        asn: meta.capabilities.asn,
+        state: meta.capabilities.state,
+        city: meta.capabilities.city,
+        reverse_indexes: meta.capabilities.reverse,
+      };
+    }
+    return null;
+  }
+
+  $effect(() => {
+    let changed = false;
+    const next = { ...modulesByEntry };
+    for (const entry of catalog) {
+      if (entry.supports_modular_select && !next[entry.id]) {
+        next[entry.id] = installedModulesFor(entry.id) ?? { ...DEFAULT_MODULES };
+        changed = true;
+      }
+    }
+    if (changed) {
+      modulesByEntry = next;
+    }
+  });
+
+  function getModules(entryId: string): GeoForgeModuleSelection {
+    return modulesByEntry[entryId] ?? installedModulesFor(entryId) ?? DEFAULT_MODULES;
+  }
+
+  function toggleModule(entryId: string, key: keyof GeoForgeModuleSelection, value: boolean) {
+    const cur = getModules(entryId);
+    modulesByEntry = {
+      ...modulesByEntry,
+      [entryId]: { ...cur, [key]: value },
+    };
+  }
+
+  function isModuleSelectionValid(m: GeoForgeModuleSelection): boolean {
+    return (m.ipv4 || m.ipv6) && (m.country || m.asn || m.state || m.city);
+  }
+
+  function hasPendingModuleDiff(entryId: string): boolean {
+    const installed = installedModulesFor(entryId);
+    if (!installed) return false;
+    const cur = getModules(entryId);
+    return (
+      cur.ipv4 !== installed.ipv4 ||
+      cur.ipv6 !== installed.ipv6 ||
+      cur.country !== installed.country ||
+      cur.asn !== installed.asn ||
+      cur.state !== installed.state ||
+      cur.city !== installed.city ||
+      cur.reverse_indexes !== installed.reverse_indexes
+    );
   }
 
   async function addLocal(isDir: boolean) {
@@ -75,10 +144,23 @@
     await onReload();
   }
 
-  async function removeDb(id: string) {
-    await api.removeOfflineDb(id, false);
-    await onReload();
-    notify("Database removed from workspace");
+  function askRemoveDb(db: OfflineDbConfig) {
+    pendingDeleteDb = db;
+    deleteFilesToo = false;
+  }
+
+  async function confirmRemoveDb() {
+    if (!pendingDeleteDb) return;
+    const target = pendingDeleteDb;
+    const wipe = deleteFilesToo;
+    pendingDeleteDb = null;
+    try {
+      await api.removeOfflineDb(target.id, wipe);
+      await onReload();
+      notify(wipe ? "Database & files deleted" : "Database removed from workspace");
+    } catch (err) {
+      notify(String(err), true);
+    }
   }
 
   async function checkUpdate(entry: DbCatalogEntry) {
@@ -94,12 +176,17 @@
   }
 
   async function downloadDb(entry: DbCatalogEntry) {
+    const selectedMods = entry.supports_modular_select ? $state.snapshot(getModules(entry.id)) : null;
+    if (selectedMods && !isModuleSelectionValid(selectedMods)) {
+      notify(t(lang, "modulesInvalidHint"), true);
+      return;
+    }
     busyIds = { ...busyIds, [entry.id]: true };
     try {
       await api.downloadCatalogDb(
         entry.id,
         tokenInputs[entry.id] || null,
-        entry.supports_modular_select ? modules : null
+        selectedMods
       );
       if (updateChecks[entry.id]) {
         updateChecks = {
@@ -153,7 +240,7 @@
                   onchange={() => toggleDb(db)}
                   class="h-4 w-4 accent-sky-600"
                 />
-                <button type="button" onclick={() => removeDb(db.id)} class="btn-danger px-2 py-1">
+                <button type="button" aria-label="Remove database" onclick={() => askRemoveDb(db)} class="btn-danger px-2 py-1">
                   <Trash2 class="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -216,14 +303,46 @@
           {/if}
 
           {#if entry.supports_modular_select && showModulesFor === entry.id}
-            <div class="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-3 text-xs sm:grid-cols-4 dark:bg-slate-950/70">
-              <label class="flex items-center gap-1.5"><input type="checkbox" bind:checked={modules.ipv4} class="accent-sky-600" /> IPv4</label>
-              <label class="flex items-center gap-1.5"><input type="checkbox" bind:checked={modules.ipv6} class="accent-sky-600" /> IPv6</label>
-              <label class="flex items-center gap-1.5"><input type="checkbox" bind:checked={modules.country} class="accent-sky-600" /> Country</label>
-              <label class="flex items-center gap-1.5"><input type="checkbox" bind:checked={modules.asn} class="accent-sky-600" /> ASN/ISP</label>
-              <label class="flex items-center gap-1.5"><input type="checkbox" bind:checked={modules.state} class="accent-sky-600" /> State/TZ</label>
-              <label class="flex items-center gap-1.5"><input type="checkbox" bind:checked={modules.city} class="accent-sky-600" /> City (~130MB)</label>
-              <label class="col-span-2 flex items-center gap-1.5"><input type="checkbox" bind:checked={modules.reverse_indexes} class="accent-sky-600" /> Reverse CSR (*.idx.bin)</label>
+            {@const m = getModules(entry.id)}
+            <div class="space-y-2.5 rounded-xl bg-slate-100 p-3 text-xs dark:bg-slate-950/70">
+              <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <label class="flex cursor-pointer items-center gap-1.5">
+                  <input type="checkbox" checked={m.ipv4} onchange={(e) => toggleModule(entry.id, "ipv4", e.currentTarget.checked)} class="accent-sky-600" />
+                  IPv4
+                </label>
+                <label class="flex cursor-pointer items-center gap-1.5">
+                  <input type="checkbox" checked={m.ipv6} onchange={(e) => toggleModule(entry.id, "ipv6", e.currentTarget.checked)} class="accent-sky-600" />
+                  IPv6
+                </label>
+                <label class="flex cursor-pointer items-center gap-1.5">
+                  <input type="checkbox" checked={m.country} onchange={(e) => toggleModule(entry.id, "country", e.currentTarget.checked)} class="accent-sky-600" />
+                  Country
+                </label>
+                <label class="flex cursor-pointer items-center gap-1.5">
+                  <input type="checkbox" checked={m.asn} onchange={(e) => toggleModule(entry.id, "asn", e.currentTarget.checked)} class="accent-sky-600" />
+                  ASN/ISP
+                </label>
+                <label class="flex cursor-pointer items-center gap-1.5">
+                  <input type="checkbox" checked={m.state} onchange={(e) => toggleModule(entry.id, "state", e.currentTarget.checked)} class="accent-sky-600" />
+                  State/TZ
+                </label>
+                <label class="flex cursor-pointer items-center gap-1.5">
+                  <input type="checkbox" checked={m.city} onchange={(e) => toggleModule(entry.id, "city", e.currentTarget.checked)} class="accent-sky-600" />
+                  City (~130MB)
+                </label>
+                <label class="col-span-2 flex cursor-pointer items-center gap-1.5">
+                  <input type="checkbox" checked={m.reverse_indexes} onchange={(e) => toggleModule(entry.id, "reverse_indexes", e.currentTarget.checked)} class="accent-sky-600" />
+                  Reverse CSR (*.idx.bin)
+                </label>
+              </div>
+              <p class="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                {t(lang, "modulesAppliedHint")}
+              </p>
+              {#if !isModuleSelectionValid(m)}
+                <p class="text-[11px] font-medium text-rose-500">{t(lang, "modulesInvalidHint")}</p>
+              {:else if hasPendingModuleDiff(entry.id)}
+                <p class="text-[11px] font-medium text-amber-500">{t(lang, "modulesPendingHint")}</p>
+              {/if}
             </div>
           {/if}
 
@@ -278,3 +397,15 @@
     </div>
   </section>
 </div>
+
+<ConfirmModal
+  open={!!pendingDeleteDb}
+  title={t(lang, "confirmDeleteDbTitle")}
+  message={`${t(lang, "confirmDeleteDbMsg")} (${pendingDeleteDb?.name ?? ""})`}
+  confirmLabel={t(lang, "deleteBtn")}
+  cancelLabel={t(lang, "cancelBtn")}
+  checkboxLabel={t(lang, "deleteFilesFromDisk")}
+  bind:checkboxChecked={deleteFilesToo}
+  onConfirm={confirmRemoveDb}
+  onCancel={() => (pendingDeleteDb = null)}
+/>

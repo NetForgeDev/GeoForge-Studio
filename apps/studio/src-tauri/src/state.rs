@@ -6,6 +6,7 @@ use std::sync::Arc;
 use geo_api::{builtin_presets, ApiProviderConfig, DnsConfig, HttpGeoProvider};
 use geo_core::{GeoProvider, ProviderMeta};
 use geo_db::OfflineDb;
+use geo_updater::GeoForgeModuleSelection;
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 
@@ -20,6 +21,8 @@ pub struct OfflineDbConfig {
     pub version: Option<String>,
     #[serde(default)]
     pub catalog_id: Option<String>,
+    #[serde(default)]
+    pub modules: Option<GeoForgeModuleSelection>,
 }
 
 fn default_true() -> bool {

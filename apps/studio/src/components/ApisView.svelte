@@ -3,6 +3,7 @@
   import { api, formatLatency } from "../lib/api";
   import { t, type Lang } from "../lib/i18n";
   import type { ApiAuth, ApiProviderConfig, GeoRecord } from "../lib/types";
+  import ConfirmModal from "./ConfirmModal.svelte";
 
   let {
     lang,
@@ -20,6 +21,7 @@
   let testIp = $state("8.8.8.8");
   let testResult = $state<GeoRecord | null>(null);
   let testing = $state(false);
+  let confirmDeleteOpen = $state(false);
 
   function cloneProvider(cfg: ApiProviderConfig): ApiProviderConfig {
     return structuredClone($state.snapshot(cfg));
@@ -99,6 +101,7 @@
   }
 
   async function removeDraft() {
+    confirmDeleteOpen = false;
     if (!draft?.id) return;
     await api.deleteApiProvider(draft.id);
     draft = null;
@@ -172,7 +175,7 @@
         </label>
         <div class="flex gap-2">
           {#if draft.id}
-            <button type="button" onclick={removeDraft} class="btn-danger">
+            <button type="button" onclick={() => (confirmDeleteOpen = true)} class="btn-danger">
               <Trash2 class="h-3.5 w-3.5" />
               {t(lang, "deleteBtn")}
             </button>
@@ -323,3 +326,13 @@
     </div>
   {/if}
 </div>
+
+<ConfirmModal
+  open={confirmDeleteOpen}
+  title={t(lang, "confirmDeleteApiTitle")}
+  message={`${t(lang, "confirmDeleteApiMsg")} (${draft?.name ?? ""})`}
+  confirmLabel={t(lang, "deleteBtn")}
+  cancelLabel={t(lang, "cancelBtn")}
+  onConfirm={removeDraft}
+  onCancel={() => (confirmDeleteOpen = false)}
+/>

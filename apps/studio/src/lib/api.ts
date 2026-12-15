@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
   ApiProviderConfig,
   AppSettings,
@@ -83,6 +84,14 @@ export async function saveTextWithDialog(defaultName: string, content: string): 
   if (!path) return false;
   await api.writeTextFile(path, content);
   return true;
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  try {
+    await openUrl(url);
+  } catch {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
 }
 
 export function formatLatency(us?: number | null): string {

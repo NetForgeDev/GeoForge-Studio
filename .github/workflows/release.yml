@@ -37,15 +37,29 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.resolve.outputs.tag }}
+          REPO: ${{ github.repository }}
         run: |
-          TAG_MSG=$(git tag -l --format='%(contents)' "$TAG" | sed '/^[[:space:]]*$/d' || true)
+          PREV_TAG=$(git tag --sort=-v:refname | grep -Fx -A1 "$TAG" | tail -n 1 || true)
+          [ "$PREV_TAG" = "$TAG" ] && PREV_TAG=""
+
+          TAG_MSG=$(git tag -l --format='%(contents)' "$TAG" \
+            | sed '/^-----BEGIN .* SIGNATURE-----$/,/^-----END .* SIGNATURE-----$/d' \
+            | awk 'NF{found=1} found{lines[++n]=$0} END{while(n>0 && lines[n]=="") n--; for(i=1;i<=n;i++) print lines[i]}' || true)
+
           if [ -z "$TAG_MSG" ]; then
-            PREV_TAG=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)
             if [ -n "$PREV_TAG" ]; then
-              TAG_MSG=$(git log "${PREV_TAG}..${TAG}" --pretty=format:"- %s (%h)")
+              TAG_MSG="### Changes
+          $(git log "${PREV_TAG}..${TAG}" --pretty=format:"- %s (%h)")"
             else
-              TAG_MSG="- Initial stable release of GeoForge Studio."
+              TAG_MSG="### Highlights
+          - Stable release of GeoForge Studio."
             fi
+          fi
+
+          if [ -n "$PREV_TAG" ]; then
+            COMPARE_LINE="**Full Changelog**: [\`${PREV_TAG}...${TAG}\`](https://github.com/${REPO}/compare/${PREV_TAG}...${TAG}) • [CHANGELOG.md](https://github.com/${REPO}/blob/${TAG}/CHANGELOG.md)"
+          else
+            COMPARE_LINE="**Full History**: [CHANGELOG.md](https://github.com/${REPO}/blob/${TAG}/CHANGELOG.md)"
           fi
 
           cat <<EOF > release-body.md
@@ -55,20 +69,23 @@ jobs:
 
           ---
 
-          ### Downloads Guide
+          ${COMPARE_LINE}
 
-          | Platform | Filename | Notes |
-          | :--- | :--- | :--- |
-          | **Windows (Installer)** | \`GeoForge-Studio-${TAG}-windows-x64-installer.exe\` / \`.msi\` | Standard installation (stores data in \`%APPDATA%\`) |
-          | **Windows (Portable)** | \`GeoForge-Studio-${TAG}-windows-x64-portable.zip\` | Extract anywhere — includes \`portable.flag\` for self-contained \`data/\` folder |
-          | **macOS (Apple Silicon)** | \`GeoForge-Studio-${TAG}-macos-arm64-apple-silicon.dmg\` | For M1 / M2 / M3 / M4 Macs |
-          | **macOS (Intel)** | \`GeoForge-Studio-${TAG}-macos-x64-intel.dmg\` | For Intel Macs |
-          | **Linux (AppImage)** | \`GeoForge-Studio-${TAG}-linux-x64-portable.AppImage\` | Universal portable executable (supports auto-update) |
-          | **Linux (Ubuntu / Debian)** | \`GeoForge-Studio-${TAG}-linux-x64-debian-ubuntu.deb\` | Native Debian package |
-          | **Linux (Fedora / RHEL)** | \`GeoForge-Studio-${TAG}-linux-x64-fedora-rpm.rpm\` | Native RPM package |
-          | **Android (arm64)** | \`GeoForge-Studio-${TAG}-android-arm64.apk\` | Signed universal arm64 APK |
+          <details>
+          <summary>📦 Platform Downloads &amp; SHA-256 Verification</summary>
 
-          > Full history: [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/${TAG}/CHANGELOG.md) • Verify integrity with \`SHA256SUMS.txt\`.
+          | Platform | Package |
+          | :--- | :--- |
+          | **Windows (Installer)** | \`GeoForge-Studio-${TAG}-windows-x64-installer.exe\` / \`.msi\` |
+          | **Windows (Portable)** | \`GeoForge-Studio-${TAG}-windows-x64-portable.zip\` |
+          | **macOS (Apple Silicon)** | \`GeoForge-Studio-${TAG}-macos-arm64-apple-silicon.dmg\` |
+          | **macOS (Intel)** | \`GeoForge-Studio-${TAG}-macos-x64-intel.dmg\` |
+          | **Linux (AppImage / deb / rpm)** | \`GeoForge-Studio-${TAG}-linux-x64-*.AppImage\` / \`.deb\` / \`.rpm\` |
+          | **Android (arm64)** | \`GeoForge-Studio-${TAG}-android-arm64.apk\` |
+
+          Verify downloaded files against \`SHA256SUMS.txt\` (also verified automatically by the built-in updater). See [README.md](https://github.com/${REPO}/blob/${TAG}/README.md#-installation-guide-per-platform) for per-OS install instructions.
+
+          </details>
           EOF
 
           if gh release view "$TAG" >/dev/null 2>&1; then

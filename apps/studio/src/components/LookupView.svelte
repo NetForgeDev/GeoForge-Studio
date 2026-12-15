@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { Search, Zap, Server, MapPin, ExternalLink, Clock, AlertCircle } from "@lucide/svelte";
-  import { api, formatLatency } from "../lib/api";
+  import { Search, Zap, Server, MapPin, ExternalLink, Clock, AlertCircle, History, Trash2, X } from "@lucide/svelte";
+  import { api, formatLatency, openExternalUrl } from "../lib/api";
   import { t, type Lang } from "../lib/i18n";
-  import type { GeoRecord, ProviderMeta } from "../lib/types";
+  import type { GeoRecord, LookupHistoryItem, ProviderMeta } from "../lib/types";
+  import ConfirmModal from "./ConfirmModal.svelte";
   import CountryFlag from "./CountryFlag.svelte";
 
   let {
@@ -17,31 +18,115 @@
     notify: (msg: string, isError?: boolean) => void;
   } = $props();
 
+  const SELECTED_STORAGE_KEY = "geoforge:lookup:selected_ids";
+  const HISTORY_STORAGE_KEY = "geoforge:lookup:history";
+  const MAX_HISTORY = 50;
+
+  function loadStoredIds(): string[] {
+    try {
+      const raw = localStorage.getItem(SELECTED_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function loadHistory(): LookupHistoryItem[] {
+    try {
+      const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
   let query = $state("8.8.8.8");
-  let selectedIds = $state<string[]>([]);
+  let selectedIds = $state<string[]>(loadStoredIds());
+  let history = $state<LookupHistoryItem[]>(loadHistory());
+  let confirmClearOpen = $state(false);
   let loading = $state(false);
   let results = $state<GeoRecord[]>([]);
 
   const samples = ["8.8.8.8", "1.1.1.1", "2001:4860:4860::8888", "github.com"];
 
+  // Drop stale IDs if a database or API was deleted
+  let activeSelectedIds = $derived(
+    selectedIds.filter((id) => providers.some((p) => p.id === id))
+  );
+
+  function saveSelectedIds(ids: string[]) {
+    selectedIds = ids;
+    try {
+      localStorage.setItem(SELECTED_STORAGE_KEY, JSON.stringify(ids));
+    } catch {}
+  }
+
+  function saveHistory(items: LookupHistoryItem[]) {
+    history = items;
+    try {
+      localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(items));
+    } catch {}
+  }
+
   function toggleSource(id: string) {
-    if (selectedIds.includes(id)) {
-      selectedIds = selectedIds.filter((x) => x !== id);
-    } else {
-      selectedIds = [...selectedIds, id];
-    }
+    const next = activeSelectedIds.includes(id)
+      ? activeSelectedIds.filter((x) => x !== id)
+      : [...activeSelectedIds, id];
+    saveSelectedIds(next);
   }
 
   function providerName(id: string): string {
     return providers.find((p) => p.id === id)?.name ?? id;
   }
 
+  function recordHistory(q: string, recs: GeoRecord[]) {
+    const best = recs.find((r) => r.success) ?? recs[0];
+    const latencies = recs
+      .map((r) => r.latency_us)
+      .filter((v): v is number => typeof v === "number");
+    const entry: LookupHistoryItem = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      query: q,
+      ip: best?.ip ?? null,
+      country_code: best?.country_code ?? null,
+      country: best?.country ?? null,
+      city: best?.city ?? null,
+      asn: best?.asn ?? null,
+      isp: best?.isp ?? null,
+      sources_count: recs.length,
+      success_count: recs.filter((r) => r.success).length,
+      fastest_us: latencies.length > 0 ? Math.min(...latencies) : null,
+      timestamp: Date.now(),
+    };
+    const filtered = history.filter((h) => h.query.toLowerCase() !== q.toLowerCase());
+    saveHistory([entry, ...filtered].slice(0, MAX_HISTORY));
+  }
+
+  function removeHistoryItem(id: string) {
+    saveHistory(history.filter((h) => h.id !== id));
+  }
+
+  function confirmClearHistory() {
+    confirmClearOpen = false;
+    saveHistory([]);
+  }
+
+  function formatTime(ts: number): string {
+    return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
   async function runLookup(e?: Event) {
     e?.preventDefault();
-    if (!query.trim()) return;
+    const target = query.trim();
+    if (!target) return;
     loading = true;
     try {
-      results = await api.lookupMulti(query.trim(), selectedIds);
+      results = await api.lookupMulti(target, activeSelectedIds);
+      if (results.length > 0) {
+        recordHistory(target, results);
+      }
     } catch (err) {
       notify(String(err), true);
     } finally {
@@ -85,16 +170,25 @@
     </div>
 
     <div class="border-t border-slate-200/70 pt-3 dark:border-slate-800/80">
-      <div class="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-        {t(lang, "sourcesLabel")}
+      <div class="mb-2 flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+        <span>{t(lang, "sourcesLabel")}</span>
+        {#if activeSelectedIds.length > 0}
+          <button
+            type="button"
+            onclick={() => saveSelectedIds([])}
+            class="text-[11px] font-medium text-sky-500 hover:underline"
+          >
+            {t(lang, "resetSelection")}
+          </button>
+        {/if}
       </div>
       {#if providers.length === 0}
         <p class="text-xs text-amber-600 dark:text-amber-400">{t(lang, "noSourcesHint")}</p>
       {:else}
         <div class="flex flex-wrap gap-2">
           {#each providers as p}
-            {@const pinned = selectedIds.includes(p.id)}
-            {@const autoActive = selectedIds.length === 0 && defaultEnabledIds.includes(p.id)}
+            {@const pinned = activeSelectedIds.includes(p.id)}
+            {@const autoActive = activeSelectedIds.length === 0 && defaultEnabledIds.includes(p.id)}
             <button
               type="button"
               onclick={() => toggleSource(p.id)}
@@ -116,7 +210,7 @@
   {#if results.length > 0}
     <div class="grid gap-4 {results.length > 1 ? 'lg:grid-cols-2' : ''}">
       {#each results as r}
-        <div class="glass-card p-5 space-y-4">
+        <div class="glass-card min-w-0 p-5 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 pb-3 dark:border-slate-800/80">
             <div class="flex items-center gap-3">
               <CountryFlag code={r.country_code} size="lg" />
@@ -148,9 +242,11 @@
           </div>
 
           {#if !r.success}
-            <div class="flex items-center gap-2 rounded-xl bg-rose-500/10 p-3 text-sm text-rose-600 dark:text-rose-400">
-              <AlertCircle class="h-4 w-4 shrink-0" />
-              <span>{r.message || "Lookup failed"}</span>
+            <div class="flex items-start gap-2 rounded-xl bg-rose-500/10 p-3 text-xs leading-relaxed text-rose-600 dark:text-rose-400">
+              <AlertCircle class="mt-0.5 h-4 w-4 shrink-0" />
+              <span class="min-w-0 flex-1 break-words [overflow-wrap:anywhere]" dir="ltr">
+                {r.message || "Lookup failed"}
+              </span>
             </div>
           {:else}
             <div class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
@@ -182,14 +278,16 @@
                   <MapPin class="h-3.5 w-3.5 text-sky-500" />
                   {r.latitude.toFixed(4)}, {r.longitude.toFixed(4)}
                 </span>
-                <a
-                  href={`https://www.openstreetmap.org/?mlat=${r.latitude}&mlon=${r.longitude}#map=10/${r.latitude}/${r.longitude}`}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onclick={() =>
+                    openExternalUrl(
+                      `https://www.openstreetmap.org/?mlat=${r.latitude}&mlon=${r.longitude}#map=10/${r.latitude}/${r.longitude}`
+                    )}
                   class="inline-flex items-center gap-1 font-medium text-sky-600 hover:underline dark:text-sky-400"
                 >
                   OpenStreetMap <ExternalLink class="h-3 w-3" />
-                </a>
+                </button>
               </div>
             {/if}
           {/if}
@@ -232,4 +330,75 @@
       </div>
     {/if}
   {/if}
+
+  {#if history.length > 0}
+    <section class="glass-card p-5 space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 text-sm font-semibold">
+          <History class="h-4 w-4 text-sky-500" />
+          <span>{t(lang, "historyTitle")}</span>
+          <span class="rounded-full bg-slate-500/15 px-2 py-0.5 font-mono text-[11px] text-slate-400">
+            {history.length}
+          </span>
+        </div>
+        <button
+          type="button"
+          onclick={() => (confirmClearOpen = true)}
+          class="btn-danger py-1 text-[11px]"
+        >
+          <Trash2 class="h-3 w-3" />
+          {t(lang, "clearHistory")}
+        </button>
+      </div>
+
+      <div class="max-h-64 space-y-1.5 overflow-y-auto">
+        {#each history as item (item.id)}
+          <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-200/70 px-3 py-2 text-xs transition hover:border-sky-500/40 dark:border-slate-800/80">
+            <button
+              type="button"
+              onclick={() => {
+                query = item.query;
+                runLookup();
+              }}
+              class="flex min-w-0 flex-1 items-center gap-2.5 text-start"
+            >
+              <CountryFlag code={item.country_code} size="sm" />
+              <span class="truncate font-mono font-medium" dir="ltr">{item.query}</span>
+              <span class="hidden truncate text-slate-500 sm:inline">
+                {[item.country, item.city, item.asn].filter(Boolean).join(" • ") || "—"}
+              </span>
+            </button>
+
+            <div class="flex shrink-0 items-center gap-2.5 text-[11px] text-slate-500">
+              <span class="font-mono {item.success_count > 0 ? 'text-emerald-500' : 'text-rose-500'}">
+                {item.success_count}/{item.sources_count}
+              </span>
+              {#if item.fastest_us != null}
+                <span class="hidden font-mono sm:inline">{formatLatency(item.fastest_us)}</span>
+              {/if}
+              <span class="font-mono">{formatTime(item.timestamp)}</span>
+              <button
+                type="button"
+                aria-label="Remove entry"
+                onclick={() => removeHistoryItem(item.id)}
+                class="rounded-md p-1 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-500"
+              >
+                <X class="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        {/each}
+      </div>
+    </section>
+  {/if}
+
+  <ConfirmModal
+    open={confirmClearOpen}
+    title={t(lang, "clearHistory")}
+    message={t(lang, "confirmClearHistory")}
+    confirmLabel={t(lang, "clearHistory")}
+    cancelLabel={t(lang, "cancelBtn")}
+    onConfirm={confirmClearHistory}
+    onCancel={() => (confirmClearOpen = false)}
+  />
 </div>

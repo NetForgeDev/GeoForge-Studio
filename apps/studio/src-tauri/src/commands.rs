@@ -323,6 +323,7 @@ pub async fn add_offline_db(
         enabled: true,
         version: meta.version.clone(),
         catalog_id: None,
+        modules: None,
     });
     guard.offline_dbs.insert(id.clone(), Arc::new(db));
     guard.load_errors.remove(&id);
@@ -509,11 +510,15 @@ pub async fn download_catalog_db(
         )
     };
 
+    let saved_modules = entry
+        .supports_modular_select
+        .then(|| modules.clone().unwrap_or_default());
+
     let outcome = download_and_install(
         &entry,
         &dest_root,
         effective_token.as_deref(),
-        modules.as_ref(),
+        saved_modules.as_ref(),
         proxy.as_deref(),
         |progress| {
             let _ = app.emit("db-download-progress", &progress);
@@ -536,6 +541,7 @@ pub async fn download_catalog_db(
         enabled: true,
         version,
         catalog_id: Some(entry.id.clone()),
+        modules: saved_modules,
     });
     guard.offline_dbs.insert(entry.id.clone(), Arc::new(db));
     guard.load_errors.remove(&entry.id);

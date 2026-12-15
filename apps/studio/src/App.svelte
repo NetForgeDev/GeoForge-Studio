@@ -47,14 +47,14 @@
     })()
   );
 
-  const navItems: { id: TabId; labelKey: I18nKey; icon: typeof Search }[] = [
-    { id: "lookup", labelKey: "navLookup", icon: Search },
-    { id: "batch", labelKey: "navBatch", icon: Layers },
-    { id: "reverse", labelKey: "navReverse", icon: Shield },
-    { id: "databases", labelKey: "navDatabases", icon: Database },
-    { id: "apis", labelKey: "navApis", icon: Globe },
-    { id: "settings", labelKey: "navSettings", icon: Settings },
-    { id: "about", labelKey: "navAbout", icon: Info },
+  const navItems: { id: TabId; labelKey: I18nKey; mobileLabelKey: I18nKey; icon: typeof Search }[] = [
+    { id: "lookup", labelKey: "navLookup", mobileLabelKey: "navLookup", icon: Search },
+    { id: "batch", labelKey: "navBatch", mobileLabelKey: "navBatch", icon: Layers },
+    { id: "reverse", labelKey: "navReverse", mobileLabelKey: "navReverseShort", icon: Shield },
+    { id: "databases", labelKey: "navDatabases", mobileLabelKey: "navDatabasesShort", icon: Database },
+    { id: "apis", labelKey: "navApis", mobileLabelKey: "navApis", icon: Globe },
+    { id: "settings", labelKey: "navSettings", mobileLabelKey: "navSettingsShort", icon: Settings },
+    { id: "about", labelKey: "navAbout", mobileLabelKey: "navAbout", icon: Info },
   ];
 
   $effect(() => {
@@ -245,7 +245,7 @@
       </div>
     </header>
 
-    <main class="flex-1 overflow-y-auto pb-20 md:pb-6">
+    <main class="flex-1 overflow-y-auto overflow-x-hidden pb-20 md:pb-6">
       <div class="mx-auto w-full max-w-6xl p-4 sm:p-6">
       {#if snapshot}
         {#if activeTab === "lookup"}
@@ -303,19 +303,19 @@
     </main>
   </div>
 
-  <!-- Mobile / Android Bottom Navigation -->
-  <nav class="app-sidebar fixed inset-x-0 bottom-0 z-30 flex justify-around border-t px-1 py-2 backdrop-blur-md md:hidden">
+  <!-- Mobile / Android Bottom Navigation (single-line labels, evenly aligned) -->
+  <nav class="app-sidebar fixed inset-x-0 bottom-0 z-30 grid grid-cols-7 border-t px-1 py-1.5 backdrop-blur-md md:hidden">
     {#each navItems as item}
       {@const Icon = item.icon}
       <button
         type="button"
         onclick={() => (activeTab = item.id)}
-        class="flex flex-col items-center gap-0.5 rounded-lg px-2 py-1 text-[10px] font-medium {activeTab === item.id
+        class="flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1 text-[10px] leading-tight font-medium {activeTab === item.id
           ? 'text-sky-600 dark:text-sky-400'
           : 'text-slate-500'}"
       >
-        <Icon class="h-4 w-4" />
-        <span>{t(lang, item.labelKey)}</span>
+        <Icon class="h-4 w-4 shrink-0" />
+        <span class="max-w-full truncate whitespace-nowrap">{t(lang, item.mobileLabelKey)}</span>
       </button>
     {/each}
   </nav>

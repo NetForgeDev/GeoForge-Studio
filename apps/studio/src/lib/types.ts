@@ -57,6 +57,22 @@ export interface OfflineDbConfig {
   enabled: boolean;
   version?: string | null;
   catalog_id?: string | null;
+  modules?: GeoForgeModuleSelection | null;
+}
+
+export interface LookupHistoryItem {
+  id: string;
+  query: string;
+  ip?: string | null;
+  country_code?: string | null;
+  country?: string | null;
+  city?: string | null;
+  asn?: string | null;
+  isp?: string | null;
+  sources_count: number;
+  success_count: number;
+  fastest_us?: number | null;
+  timestamp: number;
 }
 
 export type ApiAuth =
