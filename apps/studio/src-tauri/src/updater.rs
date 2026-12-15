@@ -1,5 +1,5 @@
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
 
@@ -12,6 +12,7 @@ use tauri::{AppHandle, Emitter};
 
 pub const APP_REPO: &str = "NetForgeDev/GeoForge-Studio";
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum InstallStrategy {
@@ -34,6 +35,7 @@ pub struct AppUpdateInfo {
     pub install_strategy: InstallStrategy,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AppUpdatePhase {
@@ -452,6 +454,7 @@ fn apply_platform_package(
 
 #[cfg(target_os = "windows")]
 fn extract_exe_from_portable_zip(zip_path: &Path, dest_exe: &Path) -> Result<(), String> {
+    use std::io;
     let file = File::open(zip_path).map_err(|e| e.to_string())?;
     let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("Invalid ZIP: {e}"))?;
     for i in 0..archive.len() {
