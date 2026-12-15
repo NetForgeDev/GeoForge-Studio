@@ -9,7 +9,7 @@ use crate::{CsvDb, CsvSchema, GeoForgeV3Db, Ip2LocationDb, MmdbReader};
 
 /// Unified handle over any supported offline GeoIP database format.
 pub enum OfflineDb {
-    GeoForgeV3(GeoForgeV3Db),
+    GeoForgeV3(Box<GeoForgeV3Db>),
     Mmdb(MmdbReader),
     Ip2Location(Ip2LocationDb),
     Csv(CsvDb),
@@ -24,7 +24,7 @@ impl OfflineDb {
     ) -> Result<Self, GeoError> {
         let path = path.as_ref();
         if path.is_dir() {
-            return Ok(Self::GeoForgeV3(GeoForgeV3Db::open(id, name, path)?));
+            return Ok(Self::GeoForgeV3(Box::new(GeoForgeV3Db::open(id, name, path)?)));
         }
         let ext = path
             .extension()

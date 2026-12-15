@@ -233,7 +233,10 @@ fn select_platform_asset<'a>(
         }
         let setup = assets
             .iter()
-            .find(|a| a.name.to_ascii_lowercase().ends_with("-setup.exe"))
+            .find(|a| {
+                let n = a.name.to_ascii_lowercase();
+                n.ends_with("-installer.exe") || n.ends_with("-setup.exe")
+            })
             .or_else(|| assets.iter().find(|a| a.name.to_ascii_lowercase().ends_with(".msi")));
         return (setup, InstallStrategy::RunInstaller);
     }
