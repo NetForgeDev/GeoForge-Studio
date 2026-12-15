@@ -9,7 +9,7 @@
   </p>
 
   <p>
-    <img src="https://img.shields.io/badge/Version-v1.0.1-0284c7?style=flat-square" alt="Version" />
+    <img src="https://img.shields.io/badge/Version-v1.1.0-0284c7?style=flat-square" alt="Version" />
     <img src="https://img.shields.io/badge/Rust-Zero--Copy%20Mmap-orange?style=flat-square&logo=rust" alt="Rust" />
     <img src="https://img.shields.io/badge/Tauri-v2%20Desktop%20%2B%20Android-24C8DB?style=flat-square&logo=tauri" alt="Tauri v2" />
     <img src="https://img.shields.io/badge/Svelte-5%20%2B%20Tailwind%20v4-FF3E00?style=flat-square&logo=svelte" alt="Svelte 5" />
@@ -35,6 +35,8 @@
   - Bulk lookup with automatic IP/domain extraction from logs and one-click CSV/JSON export.
 - **Reverse Lookup & Firewall Rule Generator (`geo-exporter`):**
   - Export country, ASN, ISP, region, timezone, or city IP ranges/CIDRs directly into **MikroTik Address-List**, **Nginx (`allow`/`deny`)**, **iptables/ip6tables**, **nftables**, **Sing-box Rule-Set JSON**, CSV, or JSON.
+- **Built-in Local HTTP API Server (Desktop):**
+  - Serve loaded offline databases to local apps or your entire LAN (`127.0.0.1` / `0.0.0.0`) with GeoForge-compatible endpoints (`GET /<ip>`, `POST /batch`, `GET /reverse`, `GET /health`), optional API token, CORS, auto-start, and live telemetry.
 - **Database Hub & Weekly Auto-Updater (`geo-updater`):**
   - One-click version check & streaming download for **`NetForgeDev/GeoForge`** weekly V3 releases (Global & Iran) with **Selective Modular Extraction** (skip City or `*.idx.bin` to save disk space).
   - Built-in support for **DB-IP Lite**, **sapics/ip-location-db**, and **IP2Location LITE**.

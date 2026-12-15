@@ -65,6 +65,7 @@
     dns: { ...defaultDns },
     github_token: "",
     auto_check_updates: true,
+    history_limit: 100,
   });
   let dnsTestHost = $state("github.com");
   let testingDns = $state(false);
@@ -87,6 +88,7 @@
       },
       github_token: settings.github_token || "",
       auto_check_updates: settings.auto_check_updates ?? true,
+      history_limit: settings.history_limit ?? 100,
     };
   });
 
@@ -185,12 +187,29 @@
       </div>
     </div>
 
-    <div>
-      <label for="settings-lang" class="mb-1.5 block text-xs font-medium text-slate-500">Language / زبان</label>
-      <select id="settings-lang" bind:value={draft.language} onchange={() => persist(true)} class="input-base text-xs">
-        <option value="en">English (LTR)</option>
-        <option value="fa">فارسی (RTL)</option>
-      </select>
+    <div class="grid gap-3.5 sm:grid-cols-2">
+      <div>
+        <label for="settings-lang" class="mb-1.5 block text-xs font-medium text-slate-500">Language / زبان</label>
+        <select id="settings-lang" bind:value={draft.language} onchange={() => persist(true)} class="input-base text-xs">
+          <option value="en">English (LTR)</option>
+          <option value="fa">فارسی (RTL)</option>
+        </select>
+      </div>
+      <div>
+        <label for="settings-history-limit" class="mb-1.5 block text-xs font-medium text-slate-500">
+          {t(lang, "historyLimitLabel")}
+        </label>
+        <input
+          id="settings-history-limit"
+          type="number"
+          min="10"
+          max="2000"
+          bind:value={draft.history_limit}
+          onchange={() => persist(true)}
+          dir="ltr"
+          class="input-base font-mono text-xs"
+        />
+      </div>
     </div>
   </section>
 

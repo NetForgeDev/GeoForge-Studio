@@ -7,6 +7,7 @@
     Shield,
     Database,
     Globe,
+    Server,
     Settings,
     Info,
     ArrowUpCircle,
@@ -22,10 +23,11 @@
   import ReverseView from "./components/ReverseView.svelte";
   import DatabasesView from "./components/DatabasesView.svelte";
   import ApisView from "./components/ApisView.svelte";
+  import LocalApiView from "./components/LocalApiView.svelte";
   import SettingsView from "./components/SettingsView.svelte";
   import AboutView from "./components/AboutView.svelte";
 
-  type TabId = "lookup" | "batch" | "reverse" | "databases" | "apis" | "settings" | "about";
+  type TabId = "lookup" | "batch" | "reverse" | "databases" | "apis" | "local_api" | "settings" | "about";
 
   let activeTab = $state<TabId>("lookup");
   let snapshot = $state<StudioSnapshot | null>(null);
@@ -47,15 +49,23 @@
     })()
   );
 
-  const navItems: { id: TabId; labelKey: I18nKey; mobileLabelKey: I18nKey; icon: typeof Search }[] = [
+  type NavItem = { id: TabId; labelKey: I18nKey; mobileLabelKey: I18nKey; icon: typeof Search; desktopOnly?: boolean };
+
+  const allNavItems: NavItem[] = [
     { id: "lookup", labelKey: "navLookup", mobileLabelKey: "navLookup", icon: Search },
     { id: "batch", labelKey: "navBatch", mobileLabelKey: "navBatch", icon: Layers },
     { id: "reverse", labelKey: "navReverse", mobileLabelKey: "navReverseShort", icon: Shield },
     { id: "databases", labelKey: "navDatabases", mobileLabelKey: "navDatabasesShort", icon: Database },
     { id: "apis", labelKey: "navApis", mobileLabelKey: "navApis", icon: Globe },
+    { id: "local_api", labelKey: "navLocalApi", mobileLabelKey: "navLocalApi", icon: Server, desktopOnly: true },
     { id: "settings", labelKey: "navSettings", mobileLabelKey: "navSettingsShort", icon: Settings },
     { id: "about", labelKey: "navAbout", mobileLabelKey: "navAbout", icon: Info },
   ];
+
+  let desktopNavItems = $derived(
+    allNavItems.filter((item) => !item.desktopOnly || !snapshot?.is_mobile)
+  );
+  let mobileNavItems = $derived(allNavItems.filter((item) => !item.desktopOnly));
 
   $effect(() => {
     const html = document.documentElement;
@@ -158,7 +168,7 @@
   });
 </script>
 
-<div class="app-shell flex h-dvh overflow-hidden">
+<div class="app-shell flex overflow-hidden">
   <!-- Desktop Sidebar (always anchored, never scrolls out of view) -->
   <aside class="app-sidebar hidden h-full w-60 shrink-0 flex-col border-e p-4 md:flex">
     <div class="mb-6 flex items-center gap-3 px-1.5">
@@ -166,23 +176,28 @@
       <div class="min-w-0">
         <div class="truncate text-sm font-bold tracking-tight">{t(lang, "appTitle")}</div>
         <div class="text-[11px] text-slate-500">
-          v{snapshot?.app_version ?? "1.0.0"} • {snapshot?.is_portable ? "portable" : (snapshot?.os ?? "studio")}
+          v{snapshot?.app_version ?? "1.1.0"} • {snapshot?.is_portable ? "portable" : (snapshot?.os ?? "studio")}
         </div>
       </div>
     </div>
 
     <nav class="flex-1 space-y-1 overflow-y-auto">
-      {#each navItems as item}
+      {#each desktopNavItems as item}
         {@const Icon = item.icon}
         <button
           type="button"
           onclick={() => (activeTab = item.id)}
-          class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition {activeTab === item.id
+          class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-sm font-medium transition {activeTab === item.id
             ? 'bg-sky-500/15 text-sky-600 dark:text-sky-300'
             : 'text-slate-600 hover:bg-slate-500/10 dark:text-slate-400'}"
         >
-          <Icon class="h-4 w-4 shrink-0" />
-          <span class="truncate">{t(lang, item.labelKey)}</span>
+          <span class="flex min-w-0 items-center gap-3">
+            <Icon class="h-4 w-4 shrink-0" />
+            <span class="truncate">{t(lang, item.labelKey)}</span>
+          </span>
+          {#if item.id === "local_api" && snapshot?.local_api_status.running}
+            <span class="h-2 w-2 shrink-0 rounded-full bg-emerald-500"></span>
+          {/if}
         </button>
       {/each}
     </nav>
@@ -204,44 +219,44 @@
     </div>
   </aside>
 
-  <!-- Main Area (independent scroll) -->
+  <!-- Main Area (independent scroll, safe-area aware on Android) -->
   <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
-    <header class="app-header z-20 flex shrink-0 items-center justify-between border-b px-5 py-3 backdrop-blur-md">
-      <div class="flex items-center gap-2.5">
-        <div class="md:hidden">
-          <BrandLogo size={26} />
+    <header class="app-header safe-top z-20 shrink-0 border-b backdrop-blur-md">
+      <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 sm:px-5 sm:py-3">
+        <div class="flex min-w-0 items-center gap-2">
+          <div class="shrink-0 md:hidden">
+            <BrandLogo size={24} />
+          </div>
+          <span class="truncate text-sm font-semibold">
+            {t(lang, allNavItems.find((n) => n.id === activeTab)?.labelKey ?? "navLookup")}
+          </span>
         </div>
-        <span class="font-semibold md:hidden">{t(lang, "appTitle")}</span>
-        <span class="hidden text-sm font-semibold md:inline">
-          {t(lang, navItems.find((n) => n.id === activeTab)?.labelKey ?? "navLookup")}
-        </span>
-      </div>
-      <div class="flex items-center gap-2">
-        {#if appUpdate?.update_available}
-          <button
-            type="button"
-            onclick={() => (activeTab = "about")}
-            title={`${t(lang, "updateAvailable")}: ${appUpdate.latest_version}`}
-            class="inline-flex items-center gap-1.5 rounded-full border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-xs font-medium text-sky-600 transition hover:bg-sky-500/25 dark:text-sky-300"
-          >
-            <span class="relative flex h-2 w-2">
-              <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-sky-400 opacity-75"></span>
-              <span class="relative inline-flex h-2 w-2 rounded-full bg-sky-500"></span>
-            </span>
-            <ArrowUpCircle class="h-3.5 w-3.5" />
-            <span class="hidden font-mono sm:inline">{appUpdate.latest_version}</span>
+        <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {#if appUpdate?.update_available}
+            <button
+              type="button"
+              onclick={() => (activeTab = "about")}
+              title={`${t(lang, "updateAvailable")}: ${appUpdate.latest_version}`}
+              class="inline-flex items-center gap-1 rounded-full border border-sky-500/40 bg-sky-500/15 px-2 py-1 text-xs font-medium text-sky-600 transition hover:bg-sky-500/25 dark:text-sky-300"
+            >
+              <span class="relative flex h-1.5 w-1.5">
+                <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-sky-400 opacity-75"></span>
+                <span class="relative inline-flex h-1.5 w-1.5 rounded-full bg-sky-500"></span>
+              </span>
+              <ArrowUpCircle class="h-3.5 w-3.5" />
+              <span class="hidden font-mono sm:inline">{appUpdate.latest_version}</span>
+            </button>
+          {/if}
+          <span class="hidden rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-600 sm:inline-flex dark:text-emerald-400">
+            {snapshot?.providers.length ?? 0} providers
+          </span>
+          <button type="button" onclick={quickToggleTheme} class="btn-secondary p-1.5 md:hidden" title="Cycle Theme">
+            <Palette class="h-3.5 w-3.5" />
           </button>
-        {/if}
-        <span class="rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-          {snapshot?.providers.length ?? 0} providers
-        </span>
-        <button type="button" onclick={quickToggleTheme} class="btn-secondary p-1.5 md:hidden" title="Cycle Theme">
-          <Palette class="h-4 w-4" />
-        </button>
-        <button type="button" onclick={quickToggleLang} class="btn-secondary px-2 py-1 text-xs md:hidden">
-          <Languages class="h-3.5 w-3.5" />
-          {lang === "fa" ? "EN" : "فا"}
-        </button>
+          <button type="button" onclick={quickToggleLang} class="btn-secondary px-2 py-1 text-[11px] md:hidden">
+            {lang === "fa" ? "EN" : "فا"}
+          </button>
+        </div>
       </div>
     </header>
 
@@ -256,6 +271,7 @@
               ...snapshot.offline_dbs.filter((d) => d.enabled).map((d) => d.id),
               ...snapshot.api_providers.filter((a) => a.enabled).map((a) => a.id),
             ]}
+            historyLimit={snapshot.settings.history_limit ?? 100}
             {notify}
           />
         {:else if activeTab === "batch"}
@@ -275,6 +291,15 @@
           />
         {:else if activeTab === "apis"}
           <ApisView {lang} apiProviders={snapshot.api_providers} onReload={reloadState} {notify} />
+        {:else if activeTab === "local_api" && !snapshot.is_mobile}
+          <LocalApiView
+            {lang}
+            config={snapshot.local_api}
+            status={snapshot.local_api_status}
+            providers={snapshot.providers}
+            onReload={reloadState}
+            {notify}
+          />
         {:else if activeTab === "settings"}
           <SettingsView
             {lang}
@@ -303,9 +328,9 @@
     </main>
   </div>
 
-  <!-- Mobile / Android Bottom Navigation (single-line labels, evenly aligned) -->
-  <nav class="app-sidebar fixed inset-x-0 bottom-0 z-30 grid grid-cols-7 border-t px-1 py-1.5 backdrop-blur-md md:hidden">
-    {#each navItems as item}
+  <!-- Mobile / Android Bottom Navigation (single-line labels, safe-area aware) -->
+  <nav class="app-sidebar safe-bottom fixed inset-x-0 bottom-0 z-30 grid grid-cols-7 border-t px-1 pt-1.5 pb-1.5 backdrop-blur-md md:hidden">
+    {#each mobileNavItems as item}
       {@const Icon = item.icon}
       <button
         type="button"

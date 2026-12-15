@@ -135,8 +135,8 @@
   }
 </script>
 
-<div class="grid gap-5 lg:grid-cols-12">
-  <div class="glass-card p-4 lg:col-span-4 space-y-3">
+<div class="grid min-w-0 gap-5 lg:grid-cols-12">
+  <div class="glass-card min-w-0 p-4 lg:col-span-4 space-y-3">
     <div class="flex items-center justify-between gap-2">
       <h2 class="text-sm font-semibold">{t(lang, "apisTitle")}</h2>
       <button type="button" onclick={createNew} class="btn-primary shrink-0 whitespace-nowrap px-3 py-1.5 text-xs">
@@ -167,7 +167,7 @@
   </div>
 
   {#if draft}
-    <div class="glass-card p-5 lg:col-span-8 space-y-4">
+    <div class="glass-card min-w-0 overflow-hidden p-5 lg:col-span-8 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <label class="inline-flex items-center gap-2 text-xs font-medium">
           <input type="checkbox" bind:checked={draft.enabled} class="h-4 w-4 accent-sky-600" />
@@ -311,15 +311,15 @@
       </details>
 
       <div class="border-t border-slate-200 pt-3 dark:border-slate-800 space-y-3">
-        <div class="flex gap-2">
-          <input type="text" bind:value={testIp} dir="ltr" class="input-base w-44 py-1.5 font-mono text-xs" />
+        <div class="flex flex-wrap gap-2">
+          <input type="text" bind:value={testIp} dir="ltr" class="input-base min-w-0 flex-1 sm:max-w-44 py-1.5 font-mono text-xs" />
           <button type="button" onclick={runTest} disabled={testing} class="btn-secondary py-1.5 text-xs">
             <Play class="h-3.5 w-3.5 text-emerald-500" />
             {testing ? "..." : t(lang, "testApi")}
           </button>
         </div>
         {#if testResult}
-          <pre dir="ltr" class="max-h-48 overflow-auto rounded-xl bg-slate-950 p-3 font-mono text-[11px] text-emerald-300">
+          <pre dir="ltr" class="max-h-48 max-w-full overflow-auto rounded-xl bg-slate-950 p-3 font-mono text-[11px] text-emerald-300">
 {JSON.stringify({ ...testResult, latency: formatLatency(testResult.latency_us) }, null, 2)}</pre>
         {/if}
       </div>

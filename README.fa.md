@@ -9,7 +9,7 @@
   </p>
 
   <p>
-    <img src="https://img.shields.io/badge/Version-v1.0.1-0284c7?style=flat-square" alt="نسخه" />
+    <img src="https://img.shields.io/badge/Version-v1.1.0-0284c7?style=flat-square" alt="نسخه" />
     <img src="https://img.shields.io/badge/Rust-Zero--Copy%20Mmap-orange?style=flat-square&logo=rust" alt="Rust" />
     <img src="https://img.shields.io/badge/Tauri-v2%20Desktop%20%2B%20Android-24C8DB?style=flat-square&logo=tauri" alt="Tauri v2" />
     <img src="https://img.shields.io/badge/Svelte-5%20%2B%20Tailwind%20v4-FF3E00?style=flat-square&logo=svelte" alt="Svelte 5" />
@@ -37,6 +37,8 @@
   - استخراج خودکار IP و دامنه از فایل‌های لاگ و خروجی آنی در فرمت‌های **CSV** و **JSON**.
 - **جستجوی معکوس و تولیدکننده قوانین فایروال (`geo-exporter`):**
   - تبدیل آنی رنج‌های IP یک کشور، ASN، ISP، استان، منطقه زمانی یا شهر به قوانین آماده **MikroTik Address-List**، **Nginx (`allow`/`deny`)**، **iptables/ip6tables**، **nftables**، **Sing-box Rule-Set JSON**، CSV یا JSON.
+- **سرور داخلی Local HTTP API (نسخه دسکتاپ):**
+  - انتشار دیتابیس‌های آفلاین روی سیستم یا شبکه داخلی (`127.0.0.1` / `0.0.0.0`) با اندپوینت‌های هم‌فرمت با GeoForge (`GET /<ip>`، `POST /batch`، `GET /reverse`، `GET /health`)، توکن اختیاری، CORS، اجرای خودکار و شمارنده زنده درخواست‌ها.
 - **هاب دیتابیس و آپدیتر خودکار هفتگی (`geo-updater`):**
   - بررسی آخرین ریلیز هفتگی پروژه **[NetForgeDev/GeoForge](https://github.com/NetForgeDev/GeoForge)** (نسخه‌های Global و Iran) با **انتخاب ماژولار ستون‌ها** (امکان حذف ماژول `City` یا ایندکس‌های `*.idx.bin` برای صرفه‌جویی در فضای دیسک).
   - دانلود مستقیم دیتابیس‌های عمومی **DB-IP Lite**، **sapics/ip-location-db** و **IP2Location LITE**.

@@ -261,7 +261,11 @@ jobs:
           pnpm install
           pnpm tauri icon app-icon.svg
           pnpm tauri android init --ci
-          pnpm tauri icon app-icon.svg
+          pnpm tauri icon app-icon-android.svg
+          BG_XML="src-tauri/gen/android/app/src/main/res/values/ic_launcher_background.xml"
+          if [ -f "$BG_XML" ]; then
+            sed -i 's/#[0-9a-fA-F]\{6,8\}/#0b1120/g' "$BG_XML"
+          fi
           pnpm tauri android build --apk --target aarch64
 
       - name: Sign & upload Android APK

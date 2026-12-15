@@ -16,8 +16,9 @@ use geo_updater::{
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
+use tauri_plugin_opener::OpenerExt;
 
-use crate::state::{AppSettings, AppState, OfflineDbConfig};
+use crate::state::{AppSettings, AppState, LocalApiConfig, LocalApiStatus, OfflineDbConfig};
 use crate::updater::{check_for_app_update, download_and_apply_update, AppUpdateInfo};
 
 #[derive(Debug, Serialize)]
@@ -28,6 +29,8 @@ pub struct StudioSnapshot {
     pub load_errors: HashMap<String, String>,
     pub catalog: Vec<DbCatalogEntry>,
     pub settings: AppSettings,
+    pub local_api: LocalApiConfig,
+    pub local_api_status: LocalApiStatus,
     pub databases_dir: String,
     pub is_mobile: bool,
     pub is_portable: bool,
@@ -37,17 +40,46 @@ pub struct StudioSnapshot {
 
 #[tauri::command]
 pub async fn get_studio_state(state: State<'_, AppState>) -> Result<StudioSnapshot, String> {
-    let guard = state.0.read().await;
+    let (
+        providers,
+        offline_dbs,
+        api_providers,
+        load_errors,
+        settings,
+        local_api,
+        databases_dir,
+        is_portable,
+    ) = {
+        let guard = state.inner.read().await;
+        (
+            guard.collect_provider_metas(),
+            guard.config.offline_dbs.clone(),
+            guard.config.api_providers.clone(),
+            guard.load_errors.clone(),
+            guard.config.settings.clone(),
+            guard.config.local_api.clone(),
+            guard.databases_dir().display().to_string(),
+            guard.is_portable,
+        )
+    };
+
+    #[cfg(desktop)]
+    let local_api_status = state.local_server.status(&local_api).await;
+    #[cfg(not(desktop))]
+    let local_api_status = LocalApiStatus::default();
+
     Ok(StudioSnapshot {
-        providers: guard.collect_provider_metas(),
-        offline_dbs: guard.config.offline_dbs.clone(),
-        api_providers: guard.config.api_providers.clone(),
-        load_errors: guard.load_errors.clone(),
+        providers,
+        offline_dbs,
+        api_providers,
+        load_errors,
         catalog: default_catalog(),
-        settings: guard.config.settings.clone(),
-        databases_dir: guard.databases_dir().display().to_string(),
+        settings,
+        local_api,
+        local_api_status,
+        databases_dir,
         is_mobile: cfg!(mobile),
-        is_portable: guard.is_portable,
+        is_portable,
         app_version: env!("CARGO_PKG_VERSION").to_string(),
         os: std::env::consts::OS.to_string(),
     })
@@ -56,7 +88,7 @@ pub async fn get_studio_state(state: State<'_, AppState>) -> Result<StudioSnapsh
 #[tauri::command]
 pub async fn check_app_update(state: State<'_, AppState>) -> Result<AppUpdateInfo, String> {
     let (gh_token, proxy, is_portable) = {
-        let guard = state.0.read().await;
+        let guard = state.inner.read().await;
         (
             guard.config.settings.github_token.clone(),
             guard.config.settings.proxy.clone(),
@@ -72,7 +104,7 @@ pub async fn install_app_update(
     state: State<'_, AppState>,
 ) -> Result<String, String> {
     let (gh_token, proxy, is_portable) = {
-        let guard = state.0.read().await;
+        let guard = state.inner.read().await;
         (
             guard.config.settings.github_token.clone(),
             guard.config.settings.proxy.clone(),
@@ -94,7 +126,7 @@ pub async fn lookup_multi(
     }
 
     let (offline_targets, api_targets, dns_cfg, proxy) = {
-        let guard = state.0.read().await;
+        let guard = state.inner.read().await;
         let ids: Vec<String> = if source_ids.is_empty() {
             let mut defaults: Vec<String> = guard
                 .config
@@ -196,7 +228,7 @@ pub async fn lookup_batch(
     }
 
     let (offline_opt, api_opt, dns_cfg, proxy) = {
-        let guard = state.0.read().await;
+        let guard = state.inner.read().await;
         (
             guard.offline_dbs.get(&source_id).cloned(),
             guard.api_providers.get(&source_id).cloned(),
@@ -275,7 +307,7 @@ pub async fn reverse_lookup(
     query: ReverseQuery,
 ) -> Result<ReverseResult, String> {
     let db = {
-        let guard = state.0.read().await;
+        let guard = state.inner.read().await;
         guard
             .offline_dbs
             .get(&source_id)
@@ -314,7 +346,7 @@ pub async fn add_offline_db(
         .map_err(|e| e.to_string())?;
     let meta = db.metadata();
 
-    let mut guard = state.0.write().await;
+    let mut guard = state.inner.write().await;
     guard.config.offline_dbs.retain(|d| d.id != id);
     guard.config.offline_dbs.push(OfflineDbConfig {
         id: id.clone(),
@@ -337,7 +369,7 @@ pub async fn toggle_offline_db(
     id: String,
     enabled: bool,
 ) -> Result<(), String> {
-    let mut guard = state.0.write().await;
+    let mut guard = state.inner.write().await;
     if let Some(item) = guard.config.offline_dbs.iter_mut().find(|d| d.id == id) {
         item.enabled = enabled;
     }
@@ -351,7 +383,7 @@ pub async fn remove_offline_db(
     delete_files: bool,
 ) -> Result<(), String> {
     let path_to_delete = {
-        let mut guard = state.0.write().await;
+        let mut guard = state.inner.write().await;
         guard.offline_dbs.remove(&id);
         guard.load_errors.remove(&id);
         let removed = guard
@@ -387,7 +419,7 @@ pub async fn save_api_provider(
         config.id = slugify_id(&config.name, "api");
     }
 
-    let mut guard = state.0.write().await;
+    let mut guard = state.inner.write().await;
     let mut effective = config.clone();
     if effective.proxy.as_deref().unwrap_or("").trim().is_empty() {
         effective.proxy = guard.config.settings.proxy.clone();
@@ -408,7 +440,7 @@ pub async fn save_api_provider(
 
 #[tauri::command]
 pub async fn delete_api_provider(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    let mut guard = state.0.write().await;
+    let mut guard = state.inner.write().await;
     guard.api_providers.remove(&id);
     guard.load_errors.remove(&id);
     guard.config.api_providers.retain(|a| a.id != id);
@@ -422,7 +454,7 @@ pub async fn test_api_provider(
     test_ip: String,
 ) -> Result<GeoRecord, String> {
     if config.proxy.as_deref().unwrap_or("").trim().is_empty() {
-        let guard = state.0.read().await;
+        let guard = state.inner.read().await;
         config.proxy = guard.config.settings.proxy.clone();
     }
     let client = HttpGeoProvider::new(config).map_err(|e| e.to_string())?;
@@ -453,7 +485,7 @@ pub async fn check_catalog_update(
     };
 
     let (local_ver, gh_token, proxy) = {
-        let guard = state.0.read().await;
+        let guard = state.inner.read().await;
         let ver = guard
             .config
             .offline_dbs
@@ -494,7 +526,7 @@ pub async fn download_catalog_db(
 
     // Release any open Mmap handle for this DB before swapping files on Windows.
     let (dest_root, effective_token, proxy) = {
-        let mut guard = state.0.write().await;
+        let mut guard = state.inner.write().await;
         guard.offline_dbs.remove(&entry.id);
         let tk = token
             .filter(|s| !s.trim().is_empty())
@@ -532,7 +564,7 @@ pub async fn download_catalog_db(
     let meta = db.metadata();
     let version = outcome.version.clone().or(meta.version);
 
-    let mut guard = state.0.write().await;
+    let mut guard = state.inner.write().await;
     guard.config.offline_dbs.retain(|d| d.id != entry.id);
     guard.config.offline_dbs.push(OfflineDbConfig {
         id: entry.id.clone(),
@@ -554,7 +586,7 @@ pub async fn save_settings(
     state: State<'_, AppState>,
     settings: AppSettings,
 ) -> Result<(), String> {
-    let mut guard = state.0.write().await;
+    let mut guard = state.inner.write().await;
     let proxy_changed = guard.config.settings.proxy != settings.proxy;
     guard.config.settings = settings;
     if proxy_changed {
@@ -566,6 +598,100 @@ pub async fn save_settings(
 #[tauri::command]
 pub fn write_text_file(path: String, content: String) -> Result<(), String> {
     std::fs::write(&path, content).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
+    let clean = url.trim();
+    if !clean.starts_with("https://") && !clean.starts_with("http://") {
+        return Err("Only http:// and https:// URLs are allowed".into());
+    }
+    app.opener()
+        .open_url(clean, None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_local_api_status(state: State<'_, AppState>) -> Result<LocalApiStatus, String> {
+    #[cfg(desktop)]
+    {
+        let cfg = state.inner.read().await.config.local_api.clone();
+        Ok(state.local_server.status(&cfg).await)
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = state;
+        Ok(LocalApiStatus::default())
+    }
+}
+
+#[tauri::command]
+pub async fn save_local_api_config(
+    state: State<'_, AppState>,
+    config: LocalApiConfig,
+) -> Result<LocalApiStatus, String> {
+    {
+        let mut guard = state.inner.write().await;
+        guard.config.local_api = config.clone();
+        guard.save_config()?;
+    }
+    #[cfg(desktop)]
+    {
+        let was_running = state.local_server.status(&config).await.running;
+        if was_running {
+            return state
+                .local_server
+                .start(Arc::clone(&state.inner), config)
+                .await;
+        }
+        Ok(state.local_server.status(&config).await)
+    }
+    #[cfg(not(desktop))]
+    {
+        Ok(LocalApiStatus::default())
+    }
+}
+
+#[tauri::command]
+pub async fn start_local_api(
+    state: State<'_, AppState>,
+    config: Option<LocalApiConfig>,
+) -> Result<LocalApiStatus, String> {
+    #[cfg(desktop)]
+    {
+        let effective = if let Some(cfg) = config {
+            let mut guard = state.inner.write().await;
+            guard.config.local_api = cfg.clone();
+            guard.save_config()?;
+            cfg
+        } else {
+            state.inner.read().await.config.local_api.clone()
+        };
+        state
+            .local_server
+            .start(Arc::clone(&state.inner), effective)
+            .await
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = (state, config);
+        Err("Local API Server is only supported on desktop platforms".into())
+    }
+}
+
+#[tauri::command]
+pub async fn stop_local_api(state: State<'_, AppState>) -> Result<LocalApiStatus, String> {
+    #[cfg(desktop)]
+    {
+        state.local_server.stop().await;
+        let cfg = state.inner.read().await.config.local_api.clone();
+        Ok(state.local_server.status(&cfg).await)
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = state;
+        Ok(LocalApiStatus::default())
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -586,7 +712,7 @@ pub async fn test_dns(
         .filter(|s| !s.trim().is_empty())
         .or_else(|| {
             state
-                .0
+                .inner
                 .try_read()
                 .ok()
                 .and_then(|g| g.config.settings.proxy.clone())

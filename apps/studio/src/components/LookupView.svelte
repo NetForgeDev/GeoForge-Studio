@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Search, Zap, Server, MapPin, ExternalLink, Clock, AlertCircle, History, Trash2, X } from "@lucide/svelte";
+  import { Search, Zap, Server, MapPin, ExternalLink, Clock, AlertCircle, History, Trash2, X, RefreshCw } from "@lucide/svelte";
   import { api, formatLatency, openExternalUrl } from "../lib/api";
   import { t, type Lang } from "../lib/i18n";
   import type { GeoRecord, LookupHistoryItem, ProviderMeta } from "../lib/types";
@@ -10,17 +10,18 @@
     lang,
     providers,
     defaultEnabledIds,
+    historyLimit,
     notify,
   }: {
     lang: Lang;
     providers: ProviderMeta[];
     defaultEnabledIds: string[];
+    historyLimit: number;
     notify: (msg: string, isError?: boolean) => void;
   } = $props();
 
   const SELECTED_STORAGE_KEY = "geoforge:lookup:selected_ids";
   const HISTORY_STORAGE_KEY = "geoforge:lookup:history";
-  const MAX_HISTORY = 50;
 
   function loadStoredIds(): string[] {
     try {
@@ -48,6 +49,7 @@
   let confirmClearOpen = $state(false);
   let loading = $state(false);
   let results = $state<GeoRecord[]>([]);
+  let fromCache = $state(false);
 
   const samples = ["8.8.8.8", "1.1.1.1", "2001:4860:4860::8888", "github.com"];
 
@@ -82,6 +84,7 @@
   }
 
   function recordHistory(q: string, recs: GeoRecord[]) {
+    const maxItems = Math.max(10, Math.min(2000, historyLimit || 100));
     const best = recs.find((r) => r.success) ?? recs[0];
     const latencies = recs
       .map((r) => r.latency_us)
@@ -99,9 +102,20 @@
       success_count: recs.filter((r) => r.success).length,
       fastest_us: latencies.length > 0 ? Math.min(...latencies) : null,
       timestamp: Date.now(),
+      records: recs,
     };
     const filtered = history.filter((h) => h.query.toLowerCase() !== q.toLowerCase());
-    saveHistory([entry, ...filtered].slice(0, MAX_HISTORY));
+    saveHistory([entry, ...filtered].slice(0, maxItems));
+  }
+
+  function openCachedHistory(item: LookupHistoryItem) {
+    query = item.query;
+    if (item.records && item.records.length > 0) {
+      results = structuredClone($state.snapshot(item.records));
+      fromCache = true;
+    } else {
+      runLookup();
+    }
   }
 
   function removeHistoryItem(id: string) {
@@ -122,6 +136,7 @@
     const target = query.trim();
     if (!target) return;
     loading = true;
+    fromCache = false;
     try {
       results = await api.lookupMulti(target, activeSelectedIds);
       if (results.length > 0) {
@@ -232,6 +247,11 @@
                 >
                   <Server class="h-3 w-3" />
                   {r.is_datacenter ? t(lang, "datacenter") : t(lang, "residential")}
+                </span>
+              {/if}
+              {#if fromCache}
+                <span class="rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-500">
+                  {t(lang, "cachedBadge")}
                 </span>
               {/if}
               <span class="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
@@ -356,10 +376,7 @@
           <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-200/70 px-3 py-2 text-xs transition hover:border-sky-500/40 dark:border-slate-800/80">
             <button
               type="button"
-              onclick={() => {
-                query = item.query;
-                runLookup();
-              }}
+              onclick={() => openCachedHistory(item)}
               class="flex min-w-0 flex-1 items-center gap-2.5 text-start"
             >
               <CountryFlag code={item.country_code} size="sm" />
@@ -377,6 +394,18 @@
                 <span class="hidden font-mono sm:inline">{formatLatency(item.fastest_us)}</span>
               {/if}
               <span class="font-mono">{formatTime(item.timestamp)}</span>
+              <button
+                type="button"
+                aria-label="Re-run live lookup"
+                title="Re-run live lookup"
+                onclick={() => {
+                  query = item.query;
+                  runLookup();
+                }}
+                class="rounded-md p-1 text-slate-400 transition hover:bg-sky-500/15 hover:text-sky-500"
+              >
+                <RefreshCw class="h-3.5 w-3.5" />
+              </button>
               <button
                 type="button"
                 aria-label="Remove entry"

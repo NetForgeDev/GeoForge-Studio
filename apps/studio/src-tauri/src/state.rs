@@ -10,6 +10,9 @@ use geo_updater::GeoForgeModuleSelection;
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 
+#[cfg(desktop)]
+use crate::local_server::LocalServerManager;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OfflineDbConfig {
     pub id: String,
@@ -45,6 +48,8 @@ pub struct AppSettings {
     pub github_token: Option<String>,
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
+    #[serde(default = "default_history_limit")]
+    pub history_limit: usize,
 }
 
 fn default_lang() -> String {
@@ -60,6 +65,62 @@ fn default_doh() -> String {
     "https://cloudflare-dns.com/dns-query".into()
 }
 
+fn default_history_limit() -> usize {
+    100
+}
+
+fn default_bind_host() -> String {
+    "127.0.0.1".into()
+}
+
+fn default_local_port() -> u16 {
+    8787
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LocalApiConfig {
+    #[serde(default = "default_bind_host")]
+    pub bind_host: String,
+    #[serde(default = "default_local_port")]
+    pub port: u16,
+    #[serde(default)]
+    pub default_source_id: Option<String>,
+    #[serde(default)]
+    pub require_token: bool,
+    #[serde(default)]
+    pub token: String,
+    #[serde(default = "default_true")]
+    pub cors_enabled: bool,
+    #[serde(default)]
+    pub auto_start: bool,
+}
+
+impl Default for LocalApiConfig {
+    fn default() -> Self {
+        Self {
+            bind_host: default_bind_host(),
+            port: default_local_port(),
+            default_source_id: None,
+            require_token: false,
+            token: String::new(),
+            cors_enabled: true,
+            auto_start: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct LocalApiStatus {
+    pub running: bool,
+    pub bind_host: String,
+    pub port: u16,
+    pub base_url: String,
+    pub lan_url: Option<String>,
+    pub requests_served: u64,
+    pub uptime_secs: u64,
+    pub active_source: Option<String>,
+}
+
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
@@ -70,6 +131,7 @@ impl Default for AppSettings {
             dns: DnsConfig::default(),
             github_token: None,
             auto_check_updates: true,
+            history_limit: default_history_limit(),
         }
     }
 }
@@ -82,6 +144,8 @@ pub struct AppConfig {
     pub api_providers: Vec<ApiProviderConfig>,
     #[serde(default)]
     pub settings: AppSettings,
+    #[serde(default)]
+    pub local_api: LocalApiConfig,
 }
 
 impl Default for AppConfig {
@@ -90,6 +154,7 @@ impl Default for AppConfig {
             offline_dbs: Vec::new(),
             api_providers: builtin_presets(),
             settings: AppSettings::default(),
+            local_api: LocalApiConfig::default(),
         }
     }
 }
@@ -193,10 +258,18 @@ impl InnerState {
     }
 }
 
-pub struct AppState(pub Arc<RwLock<InnerState>>);
+pub struct AppState {
+    pub inner: Arc<RwLock<InnerState>>,
+    #[cfg(desktop)]
+    pub local_server: LocalServerManager,
+}
 
 impl AppState {
     pub fn new(data_dir: PathBuf, is_portable: bool) -> Self {
-        Self(Arc::new(RwLock::new(InnerState::load(data_dir, is_portable))))
+        Self {
+            inner: Arc::new(RwLock::new(InnerState::load(data_dir, is_portable))),
+            #[cfg(desktop)]
+            local_server: LocalServerManager::new(),
+        }
     }
 }

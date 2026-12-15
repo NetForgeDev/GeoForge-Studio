@@ -4,6 +4,17 @@ All notable changes to **GeoForge Studio** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-15
+
+### Added
+- **Built-in Local HTTP API Server (Desktop):** Powered by `axum`, exposing loaded offline databases and configured APIs over `127.0.0.1` or LAN (`0.0.0.0`) with full GeoForge-compatible endpoints (`GET /<ip>`, `POST /batch`, `GET /reverse`, `GET /providers`, `GET /health`), optional token auth, CORS, live request telemetry, auto-start, and ready-to-copy cURL/JS/Python/PHP snippets.
+- **Instant Cached Lookup History & Configurable Limit:** Clicking a history item now restores saved lookup records instantaneously from memory without re-querying (with a dedicated refresh button for live re-lookup), plus configurable max history size (`10–2000`) in Settings.
+
+### Fixed
+- **Android Adaptive Icon:** Added dedicated full-bleed `app-icon-android.svg` inside the 66% adaptive safe zone with matching dark `#0b1120` launcher background.
+- **Android Viewport, Header & APIs Layout:** Locked outer viewport (`fixed inset-0`) with `safe-area-inset` padding inside header/bottom-nav so the header never scrolls under Android's status bar, decluttered the mobile header so update badges fit comfortably, and added `min-w-0` guards in `ApisView` to eliminate horizontal overflow.
+- **Android External Links:** Routed `openExternalUrl` through a dedicated Rust `OpenerExt` command so Release Page, OpenStreetMap, and GitHub links open reliably on Android and Desktop.
+
 ## [1.0.1] - 2026-12-15
 
 ### Added
@@ -28,3 +39,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 [1.0.0]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.0.0
 [1.0.1]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.0.1
+[1.1.0]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.1.0

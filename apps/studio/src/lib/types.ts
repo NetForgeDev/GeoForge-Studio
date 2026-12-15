@@ -73,6 +73,28 @@ export interface LookupHistoryItem {
   success_count: number;
   fastest_us?: number | null;
   timestamp: number;
+  records?: GeoRecord[];
+}
+
+export interface LocalApiConfig {
+  bind_host: string;
+  port: number;
+  default_source_id?: string | null;
+  require_token: boolean;
+  token: string;
+  cors_enabled: boolean;
+  auto_start: boolean;
+}
+
+export interface LocalApiStatus {
+  running: boolean;
+  bind_host: string;
+  port: number;
+  base_url: string;
+  lan_url?: string | null;
+  requests_served: number;
+  uptime_secs: number;
+  active_source?: string | null;
 }
 
 export type ApiAuth =
@@ -236,6 +258,7 @@ export interface AppSettings {
   dns: DnsConfig;
   github_token?: string | null;
   auto_check_updates: boolean;
+  history_limit: number;
 }
 
 export type InstallStrategy = "auto_restart" | "run_installer" | "open_release";
@@ -267,6 +290,8 @@ export interface StudioSnapshot {
   load_errors: Record<string, string>;
   catalog: DbCatalogEntry[];
   settings: AppSettings;
+  local_api: LocalApiConfig;
+  local_api_status: LocalApiStatus;
   databases_dir: string;
   is_mobile: boolean;
   is_portable: boolean;

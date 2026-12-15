@@ -13,6 +13,8 @@ import type {
   FirewallExportFormat,
   GeoForgeModuleSelection,
   GeoRecord,
+  LocalApiConfig,
+  LocalApiStatus,
   ProviderMeta,
   ReverseQuery,
   ReverseResult,
@@ -60,6 +62,12 @@ export const api = {
   saveSettings: (settings: AppSettings) => invoke<void>("save_settings", { settings }),
   testDns: (dns: DnsConfig, proxy: string | null, host: string) =>
     invoke<DnsTestResult>("test_dns", { dns, proxy, host }),
+  getLocalApiStatus: () => invoke<LocalApiStatus>("get_local_api_status"),
+  saveLocalApiConfig: (config: LocalApiConfig) =>
+    invoke<LocalApiStatus>("save_local_api_config", { config }),
+  startLocalApi: (config?: LocalApiConfig | null) =>
+    invoke<LocalApiStatus>("start_local_api", { config: config ?? null }),
+  stopLocalApi: () => invoke<LocalApiStatus>("stop_local_api"),
   writeTextFile: (path: string, content: string) =>
     invoke<void>("write_text_file", { path, content }),
   onDownloadProgress: (cb: (p: DownloadProgress) => void): Promise<UnlistenFn> =>
@@ -87,6 +95,10 @@ export async function saveTextWithDialog(defaultName: string, content: string): 
 }
 
 export async function openExternalUrl(url: string): Promise<void> {
+  try {
+    await invoke<void>("open_external_url", { url });
+    return;
+  } catch {}
   try {
     await openUrl(url);
   } catch {

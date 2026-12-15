@@ -1,4 +1,6 @@
 mod commands;
+#[cfg(desktop)]
+mod local_server;
 mod state;
 mod updater;
 
@@ -47,7 +49,20 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let (data_dir, is_portable) = resolve_storage_dir(app)?;
-            app.manage(AppState::new(data_dir, is_portable));
+            let app_state = AppState::new(data_dir, is_portable);
+            app.manage(app_state);
+
+            #[cfg(desktop)]
+            {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let st = handle.state::<AppState>();
+                    let cfg = st.inner.read().await.config.local_api.clone();
+                    if cfg.auto_start {
+                        let _ = st.local_server.start(std::sync::Arc::clone(&st.inner), cfg).await;
+                    }
+                });
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -70,6 +85,11 @@ pub fn run() {
             commands::save_settings,
             commands::write_text_file,
             commands::test_dns,
+            commands::open_external_url,
+            commands::get_local_api_status,
+            commands::save_local_api_config,
+            commands::start_local_api,
+            commands::stop_local_api,
         ])
         .run(tauri::generate_context!())
         .expect("error while running GeoForge Studio");
