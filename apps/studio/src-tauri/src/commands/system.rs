@@ -103,16 +103,54 @@ pub async fn check_app_update(state: State<'_, AppState>) -> Result<AppUpdateInf
 }
 
 #[tauri::command]
-pub fn read_clipboard_text(app: AppHandle) -> Result<String, String> {
-    app.clipboard().read_text().map_err(|e| e.to_string())
+pub async fn read_clipboard_text(app: AppHandle) -> Result<String, String> {
+    #[cfg(mobile)]
+    {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let app_clone = app.clone();
+        app.run_on_main_thread(move || {
+            let res = app_clone.clipboard().read_text().map_err(|e| e.to_string());
+            let _ = tx.send(res);
+        })
+        .map_err(|e| e.to_string())?;
+        rx.await.map_err(|e| e.to_string())?
+    }
+    #[cfg(not(mobile))]
+    {
+        tokio::task::spawn_blocking(move || app.clipboard().read_text().map_err(|e| e.to_string()))
+            .await
+            .map_err(|e| e.to_string())?
+    }
 }
 
 #[tauri::command]
-pub fn write_clipboard_text(app: AppHandle, text: String) -> Result<String, String> {
-    app.clipboard()
-        .write_text(text)
-        .map(|_| String::new())
-        .map_err(|e| e.to_string())
+pub async fn write_clipboard_text(app: AppHandle, text: String) -> Result<String, String> {
+    #[cfg(mobile)]
+    {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let app_clone = app.clone();
+        app.run_on_main_thread(move || {
+            let res = app_clone
+                .clipboard()
+                .write_text(text)
+                .map(|_| String::new())
+                .map_err(|e| e.to_string());
+            let _ = tx.send(res);
+        })
+        .map_err(|e| e.to_string())?;
+        rx.await.map_err(|e| e.to_string())?
+    }
+    #[cfg(not(mobile))]
+    {
+        tokio::task::spawn_blocking(move || {
+            app.clipboard()
+                .write_text(text)
+                .map(|_| String::new())
+                .map_err(|e| e.to_string())
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
 }
 
 #[tauri::command]

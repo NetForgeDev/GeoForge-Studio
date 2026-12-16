@@ -4,6 +4,16 @@ All notable changes to **GeoForge Studio** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.2] - 2026-12-16
+
+### Added
+- **Minimal Clear Buttons:** Added inline clear (`X`) buttons across Lookup, Batch, Reverse Lookup, and API Live Test inputs (and locked LTR input containers so icons never overlap in RTL Persian mode).
+- **Expandable Bulk Input:** Added `Expand` / `Compact` toggle and vertical resize support (`resize-y`) to the Batch Lookup textarea.
+
+### Fixed
+- **Android Clipboard Paste:** Installed `@tauri-apps/plugin-clipboard-manager` JS bindings and converted Rust clipboard fallbacks to `async fn` running on `app.run_on_main_thread` on mobile (ensuring Android `Looper` availability) and `spawn_blocking` on desktop, surfacing real diagnostic errors if clipboard access is blocked.
+- **macOS CI DNS Blackout Mitigation:** Configured `1.1.1.1` / `8.8.8.8` DNS fallback on `macos-latest` runners prior to `rustup` toolchain installation to prevent `static.rust-lang.org` DNS lookup failures.
+
 ## [1.3.1] - 2026-12-15
 
 ### Fixed
@@ -74,3 +84,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [1.2.0]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.2.0
 [1.3.0]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.3.0
 [1.3.1]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.3.1
+[1.3.2]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.3.2

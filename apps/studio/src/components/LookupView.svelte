@@ -90,9 +90,10 @@
   );
 
   async function pasteToSearch() {
-    const clip = (await readClipboardText()).trim();
+    const res = await readClipboardText();
+    const clip = res.text.trim();
     if (!clip) {
-      notify(t(lang, "clipboardEmpty"), true);
+      notify(res.error ? `${t(lang, "clipboardEmpty")}: ${res.error}` : t(lang, "clipboardEmpty"), true);
       return;
     }
     query = clip;
@@ -207,24 +208,37 @@
 <div class="space-y-5">
   <form onsubmit={runLookup} class="glass-card p-5 space-y-4">
     <div class="flex flex-col gap-3 sm:flex-row">
-      <div class="relative flex-1">
+      <div class="relative flex-1" dir="ltr">
         <Search class="pointer-events-none absolute top-1/2 start-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <input
           type="text"
           bind:value={query}
           placeholder={t(lang, "lookupPlaceholder")}
-          dir="ltr"
-          class="input-base ps-10 pe-10 font-mono"
+          dir={lang === "fa" && !query ? "rtl" : "ltr"}
+          class="input-base ps-10 {query ? 'pe-18' : 'pe-10'} font-mono"
         />
-        <button
-          type="button"
-          onclick={pasteToSearch}
-          title={t(lang, "pasteBtn")}
-          aria-label={t(lang, "pasteBtn")}
-          class="absolute top-1/2 end-2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-500/15 hover:text-sky-500"
-        >
-          <ClipboardPaste class="h-4 w-4" />
-        </button>
+        <div class="absolute top-1/2 end-2 flex -translate-y-1/2 items-center gap-0.5">
+          {#if query}
+            <button
+              type="button"
+              onclick={() => (query = "")}
+              title={t(lang, "clearBtn")}
+              aria-label={t(lang, "clearBtn")}
+              class="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-500"
+            >
+              <X class="h-3.5 w-3.5" />
+            </button>
+          {/if}
+          <button
+            type="button"
+            onclick={pasteToSearch}
+            title={t(lang, "pasteBtn")}
+            aria-label={t(lang, "pasteBtn")}
+            class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-500/15 hover:text-sky-500"
+          >
+            <ClipboardPaste class="h-4 w-4" />
+          </button>
+        </div>
       </div>
       <button type="submit" disabled={loading} class="btn-primary sm:px-6">
         <Zap class="h-4 w-4" />

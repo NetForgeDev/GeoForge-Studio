@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Plus, Save, Play, Trash2, ClipboardPaste } from "@lucide/svelte";
+  import { Plus, Save, Play, Trash2, ClipboardPaste, X } from "@lucide/svelte";
   import { api, formatLatency, readClipboardText } from "../lib/api";
   import { t, type Lang } from "../lib/i18n";
   import type { ApiAuth, ApiProviderConfig, GeoRecord } from "../lib/types";
@@ -107,9 +107,10 @@
   }
 
   async function pasteTestIp() {
-    const clip = (await readClipboardText()).trim();
+    const res = await readClipboardText();
+    const clip = res.text.trim();
     if (!clip) {
-      notify(t(lang, "clipboardEmpty"), true);
+      notify(res.error ? `${t(lang, "clipboardEmpty")}: ${res.error}` : t(lang, "clipboardEmpty"), true);
       return;
     }
     testIp = clip;
@@ -368,17 +369,36 @@
 
       <div class="border-t border-slate-200 pt-3 dark:border-slate-800 space-y-3">
         <div class="flex flex-wrap gap-2">
-          <div class="relative min-w-0 flex-1 sm:max-w-52">
-            <input aria-label="Test IP" type="text" bind:value={testIp} dir="ltr" class="input-base pe-9 py-1.5 font-mono text-xs" />
-            <button
-              type="button"
-              onclick={pasteTestIp}
-              title={t(lang, "pasteBtn")}
-              aria-label={t(lang, "pasteBtn")}
-              class="absolute top-1/2 end-1.5 -translate-y-1/2 rounded-lg p-1 text-slate-400 transition hover:bg-slate-500/15 hover:text-sky-500"
-            >
-              <ClipboardPaste class="h-3.5 w-3.5" />
-            </button>
+          <div class="relative min-w-0 flex-1 sm:max-w-56" dir="ltr">
+            <input
+              aria-label="Test IP"
+              type="text"
+              bind:value={testIp}
+              dir="ltr"
+              class="input-base {testIp ? 'pe-14' : 'pe-9'} py-1.5 font-mono text-xs"
+            />
+            <div class="absolute top-1/2 end-1.5 flex -translate-y-1/2 items-center gap-0.5">
+              {#if testIp}
+                <button
+                  type="button"
+                  onclick={() => (testIp = "")}
+                  title={t(lang, "clearBtn")}
+                  aria-label={t(lang, "clearBtn")}
+                  class="rounded-lg p-1 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-500"
+                >
+                  <X class="h-3.5 w-3.5" />
+                </button>
+              {/if}
+              <button
+                type="button"
+                onclick={pasteTestIp}
+                title={t(lang, "pasteBtn")}
+                aria-label={t(lang, "pasteBtn")}
+                class="rounded-lg p-1 text-slate-400 transition hover:bg-slate-500/15 hover:text-sky-500"
+              >
+                <ClipboardPaste class="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
           <button type="button" onclick={runTest} disabled={testing} class="btn-secondary py-1.5 text-xs">
             <Play class="h-3.5 w-3.5 text-emerald-500" />

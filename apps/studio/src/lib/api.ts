@@ -2,6 +2,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import {
+  readText as pluginReadClipboard,
+  writeText as pluginWriteClipboard,
+} from "@tauri-apps/plugin-clipboard-manager";
 import type {
   ApiProviderConfig,
   AppSettings,
@@ -112,18 +116,48 @@ export async function openExternalUrl(url: string): Promise<void> {
   }
 }
 
-export async function readClipboardText(): Promise<string> {
+export interface ClipboardReadResult {
+  text: string;
+  error?: string;
+}
+
+export async function readClipboardText(): Promise<ClipboardReadResult> {
+  const errors: string[] = [];
+
   try {
-    return (await invoke<string>("read_clipboard_text")) ?? "";
-  } catch {}
-  try {
-    return (await navigator.clipboard.readText()) ?? "";
-  } catch {
-    return "";
+    const val = await pluginReadClipboard();
+    if (val) return { text: val };
+  } catch (e) {
+    errors.push(String(e));
   }
+
+  try {
+    const val = await invoke<string>("read_clipboard_text");
+    if (val) return { text: val };
+  } catch (e) {
+    errors.push(String(e));
+  }
+
+  try {
+    const val = await navigator.clipboard.readText();
+    if (val) return { text: val };
+  } catch (e) {
+    errors.push(String(e));
+  }
+
+  const realError = errors.find(
+    (msg) =>
+      !msg.toLowerCase().includes("empty") &&
+      !msg.toLowerCase().includes("not available in the requested format")
+  );
+  return { text: "", error: realError };
 }
 
 export async function writeClipboardText(text: string): Promise<void> {
+  try {
+    await pluginWriteClipboard(text);
+    return;
+  } catch {}
   try {
     await invoke<void>("write_clipboard_text", { text });
     return;

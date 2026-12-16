@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Shield, Copy, Download, Search, ClipboardPaste } from "@lucide/svelte";
+  import { Shield, Copy, Download, Search, ClipboardPaste, X } from "@lucide/svelte";
   import { api, formatLatency, readClipboardText, saveTextWithDialog, writeClipboardText } from "../lib/api";
   import { t, type Lang } from "../lib/i18n";
   import type {
@@ -101,9 +101,10 @@
   }
 
   async function pasteQuery() {
-    const clip = (await readClipboardText()).trim();
+    const res = await readClipboardText();
+    const clip = res.text.trim();
     if (!clip) {
-      notify(t(lang, "clipboardEmpty"), true);
+      notify(res.error ? `${t(lang, "clipboardEmpty")}: ${res.error}` : t(lang, "clipboardEmpty"), true);
       return;
     }
     query = clip;
@@ -138,23 +139,36 @@
           <option value="city">City</option>
         </select>
 
-        <div class="relative">
+        <div class="relative" dir="ltr">
           <input
             type="text"
             bind:value={query}
             dir="ltr"
             placeholder="IR, AS15169, Cloudflare..."
-            class="input-base pe-9 font-mono text-xs"
+            class="input-base {query ? 'pe-14' : 'pe-9'} font-mono text-xs"
           />
-          <button
-            type="button"
-            onclick={pasteQuery}
-            title={t(lang, "pasteBtn")}
-            aria-label={t(lang, "pasteBtn")}
-            class="absolute top-1/2 end-1.5 -translate-y-1/2 rounded-lg p-1 text-slate-400 transition hover:bg-slate-500/15 hover:text-sky-500"
-          >
-            <ClipboardPaste class="h-3.5 w-3.5" />
-          </button>
+          <div class="absolute top-1/2 end-1.5 flex -translate-y-1/2 items-center gap-0.5">
+            {#if query}
+              <button
+                type="button"
+                onclick={() => (query = "")}
+                title={t(lang, "clearBtn")}
+                aria-label={t(lang, "clearBtn")}
+                class="rounded-lg p-1 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-500"
+              >
+                <X class="h-3.5 w-3.5" />
+              </button>
+            {/if}
+            <button
+              type="button"
+              onclick={pasteQuery}
+              title={t(lang, "pasteBtn")}
+              aria-label={t(lang, "pasteBtn")}
+              class="rounded-lg p-1 text-slate-400 transition hover:bg-slate-500/15 hover:text-sky-500"
+            >
+              <ClipboardPaste class="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
 
         <select bind:value={ipVersion} class="input-base text-xs">

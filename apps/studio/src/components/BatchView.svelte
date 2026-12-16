@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Play, Download, Sparkles, ClipboardPaste } from "@lucide/svelte";
+  import { Play, Download, Sparkles, ClipboardPaste, X, Maximize2, Minimize2 } from "@lucide/svelte";
   import { api, formatLatency, readClipboardText, saveTextWithDialog } from "../lib/api";
   import { t, type Lang } from "../lib/i18n";
   import type { GeoRecord, ProviderMeta } from "../lib/types";
@@ -19,6 +19,7 @@
   let selectedSource = $state("");
   let running = $state(false);
   let records = $state<GeoRecord[]>([]);
+  let expanded = $state(false);
 
   $effect(() => {
     if (!selectedSource && providers.length > 0) {
@@ -27,12 +28,12 @@
   });
 
   async function pasteInput() {
-    const clip = await readClipboardText();
-    if (!clip.trim()) {
-      notify(t(lang, "clipboardEmpty"), true);
+    const res = await readClipboardText();
+    if (!res.text.trim()) {
+      notify(res.error ? `${t(lang, "clipboardEmpty")}: ${res.error}` : t(lang, "clipboardEmpty"), true);
       return;
     }
-    inputText = clip;
+    inputText = res.text;
   }
 
   async function extractFromLogs() {
@@ -108,6 +109,31 @@
           <ClipboardPaste class="h-3.5 w-3.5" />
           {t(lang, "pasteBtn")}
         </button>
+        {#if inputText}
+          <button
+            type="button"
+            onclick={() => (inputText = "")}
+            title={t(lang, "clearBtn")}
+            class="btn-secondary py-1.5 text-xs text-rose-500 hover:text-rose-400"
+          >
+            <X class="h-3.5 w-3.5" />
+            {t(lang, "clearBtn")}
+          </button>
+        {/if}
+        <button
+          type="button"
+          onclick={() => (expanded = !expanded)}
+          title={expanded ? t(lang, "compactBtn") : t(lang, "expandBtn")}
+          class="btn-secondary py-1.5 text-xs"
+        >
+          {#if expanded}
+            <Minimize2 class="h-3.5 w-3.5" />
+            {t(lang, "compactBtn")}
+          {:else}
+            <Maximize2 class="h-3.5 w-3.5" />
+            {t(lang, "expandBtn")}
+          {/if}
+        </button>
         <button type="button" onclick={extractFromLogs} class="btn-secondary py-1.5 text-xs">
           <Sparkles class="h-3.5 w-3.5" />
           {t(lang, "extractBtn")}
@@ -121,10 +147,10 @@
 
     <textarea
       bind:value={inputText}
-      rows="6"
+      rows={expanded ? 16 : 6}
       dir="ltr"
       placeholder={t(lang, "batchPlaceholder")}
-      class="input-base font-mono text-xs"
+      class="input-base resize-y font-mono text-xs transition-[min-height] duration-150 {expanded ? 'min-h-[50vh]' : 'min-h-36'}"
     ></textarea>
   </div>
 

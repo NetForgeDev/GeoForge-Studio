@@ -122,6 +122,19 @@ jobs:
         with:
           version: 12
 
+      - name: Mitigate macOS runner vmnet DNS blackouts
+        if: matrix.platform == 'macos-latest'
+        run: |
+          while IFS= read -r svc; do
+            case "$svc" in
+              ""|"An asterisk"*|"*"*) continue ;;
+            esac
+            sudo networksetup -setdnsservers "$svc" 1.1.1.1 8.8.8.8 192.168.64.1 || true
+          done < <(networksetup -listallnetworkservices)
+          sudo dscacheutil -flushcache || true
+          sudo killall -HUP mDNSResponder || true
+          curl -fsSLI --retry 3 https://static.rust-lang.org/dist/channel-rust-stable.toml.sha256 >/dev/null || true
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.rust_target }}
