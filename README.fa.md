@@ -9,7 +9,7 @@
   </p>
 
   <p>
-    <img src="https://img.shields.io/badge/Version-v1.3.3-0284c7?style=flat-square" alt="نسخه" />
+    <img src="https://img.shields.io/badge/Version-v1.3.4-0284c7?style=flat-square" alt="نسخه" />
     <img src="https://img.shields.io/badge/Rust-Zero--Copy%20Mmap-orange?style=flat-square&logo=rust" alt="Rust" />
     <img src="https://img.shields.io/badge/Tauri-v2%20Desktop%20%2B%20Android-24C8DB?style=flat-square&logo=tauri" alt="Tauri v2" />
     <img src="https://img.shields.io/badge/Svelte-5%20%2B%20Tailwind%20v4-FF3E00?style=flat-square&logo=svelte" alt="Svelte 5" />

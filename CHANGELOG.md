@@ -4,10 +4,15 @@ All notable changes to **GeoForge Studio** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.4] - 2026-12-17
+
+### Fixed
+- **Android / Mobile Horizontal Scroll vs. Swipe Navigation:** Updated touch-swipe detection in `App.svelte` to walk all ancestor containers up to `<main>` (checking `getComputedStyle(el).overflowX` and `scrollWidth > clientWidth`) and ignore active text selections, preventing accidental tab switches while horizontally scrolling Batch results tables, Lookup comparison tables, or code blocks.
+
 ## [1.3.3] - 2026-12-17
 
 ### Added
-- **Mobile / Android Swipe Navigation:** Added RTL-aware horizontal swipe gestures between tabs (naturally reversing swipe direction in Persian RTL and skipping editable inputs or horizontally scrollable tables/code blocks).
+- **Mobile / Android Swipe Navigation:** Added RTL-aware horizontal swipe gestures between tabs (naturally reversing swipe direction in Persian RTL and walking ancestor containers so horizontally scrollable tables, code blocks, and editable inputs never trigger accidental tab switches).
 
 ### Fixed
 - **Universal Android Clipboard Paste (Rich Text / HTML / Mixed Content):** Added direct Android JNI `ClipData.Item.coerceToText(context)` + HTML-strip fallback via `WebviewWindow::with_webview().jni_handle()`, resolving `"Clipboard content reader not implemented"` errors when pasting rich, styled, or messy mixed text copied from messengers or browsers.
@@ -95,3 +100,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [1.3.1]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.3.1
 [1.3.2]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.3.2
 [1.3.3]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.3.3
+[1.3.4]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.3.4

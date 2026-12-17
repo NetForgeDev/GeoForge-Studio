@@ -183,12 +183,15 @@
         swipeIgnored = true;
         return;
       }
-      const scrollable = target.closest(
-        "pre, table, .overflow-x-auto, .overflow-auto"
-      ) as HTMLElement | null;
-      if (scrollable && scrollable.scrollWidth > scrollable.clientWidth + 4) {
-        swipeIgnored = true;
-        return;
+      // Walk every ancestor up to mainScrollEl (so <td> inside <table> finds the wrapping overflow div)
+      let cur: HTMLElement | null = target;
+      while (cur && cur !== mainScrollEl) {
+        const ox = getComputedStyle(cur).overflowX;
+        if ((ox === "auto" || ox === "scroll") && cur.scrollWidth > cur.clientWidth + 2) {
+          swipeIgnored = true;
+          return;
+        }
+        cur = cur.parentElement;
       }
     }
     swipeIgnored = false;
@@ -210,6 +213,9 @@
     const dt = Date.now() - touchStartTime;
 
     if (dt > 650 || Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.6) {
+      return;
+    }
+    if ((window.getSelection()?.toString().length ?? 0) > 0) {
       return;
     }
 
