@@ -125,14 +125,14 @@ export async function readClipboardText(): Promise<ClipboardReadResult> {
   const errors: string[] = [];
 
   try {
-    const val = await pluginReadClipboard();
-    if (val) return { text: val };
+    const val = await invoke<string>("read_clipboard_text");
+    return { text: val ?? "" };
   } catch (e) {
     errors.push(String(e));
   }
 
   try {
-    const val = await invoke<string>("read_clipboard_text");
+    const val = await pluginReadClipboard();
     if (val) return { text: val };
   } catch (e) {
     errors.push(String(e));

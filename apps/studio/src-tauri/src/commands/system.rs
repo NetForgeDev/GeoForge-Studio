@@ -103,8 +103,15 @@ pub async fn check_app_update(state: State<'_, AppState>) -> Result<AppUpdateInf
 }
 
 #[tauri::command]
-pub async fn read_clipboard_text(app: AppHandle) -> Result<String, String> {
-    #[cfg(mobile)]
+pub async fn read_clipboard_text(
+    #[cfg_attr(target_os = "android", allow(unused_variables))] app: AppHandle,
+    #[cfg_attr(not(target_os = "android"), allow(unused_variables))] window: tauri::WebviewWindow,
+) -> Result<String, String> {
+    #[cfg(target_os = "android")]
+    {
+        read_android_clipboard_coerce(&window).await
+    }
+    #[cfg(all(mobile, not(target_os = "android")))]
     {
         let (tx, rx) = tokio::sync::oneshot::channel();
         let app_clone = app.clone();
@@ -151,6 +158,194 @@ pub async fn write_clipboard_text(app: AppHandle, text: String) -> Result<String
         .await
         .map_err(|e| e.to_string())?
     }
+}
+
+#[cfg(target_os = "android")]
+async fn read_android_clipboard_coerce(window: &tauri::WebviewWindow) -> Result<String, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    window
+        .with_webview(move |webview| {
+            webview.jni_handle().exec(move |env, activity, _webview| {
+                let res = read_android_clipboard_jni(env, activity);
+                let _ = tx.send(res);
+            });
+        })
+        .map_err(|e| e.to_string())?;
+    rx.await.map_err(|e| e.to_string())?
+}
+
+#[cfg(target_os = "android")]
+fn read_android_clipboard_jni(
+    env: &mut jni::JNIEnv<'_>,
+    activity: &jni::objects::JObject<'_>,
+) -> Result<String, String> {
+    use jni::objects::{JObject, JString, JValue};
+
+    let service_name = env
+        .new_string("clipboard")
+        .map_err(|e| format!("JNI new_string: {e}"))?;
+    let mgr = env
+        .call_method(
+            activity,
+            "getSystemService",
+            "(Ljava/lang/String;)Ljava/lang/Object;",
+            &[JValue::Object(&service_name)],
+        )
+        .map_err(|e| {
+            let _ = env.exception_clear();
+            format!("getSystemService: {e}")
+        })?
+        .l()
+        .map_err(|e| e.to_string())?;
+    if mgr.is_null() {
+        return Err("Android ClipboardManager unavailable".into());
+    }
+
+    let has_clip = env
+        .call_method(&mgr, "hasPrimaryClip", "()Z", &[])
+        .map_err(|e| {
+            let _ = env.exception_clear();
+            format!("hasPrimaryClip: {e}")
+        })?
+        .z()
+        .map_err(|e| e.to_string())?;
+    if !has_clip {
+        return Ok(String::new());
+    }
+
+    let clip = env
+        .call_method(&mgr, "getPrimaryClip", "()Landroid/content/ClipData;", &[])
+        .map_err(|e| {
+            let _ = env.exception_clear();
+            format!("getPrimaryClip: {e}")
+        })?
+        .l()
+        .map_err(|e| e.to_string())?;
+    if clip.is_null() {
+        return Ok(String::new());
+    }
+
+    let count = env
+        .call_method(&clip, "getItemCount", "()I", &[])
+        .map_err(|e| {
+            let _ = env.exception_clear();
+            format!("getItemCount: {e}")
+        })?
+        .i()
+        .map_err(|e| e.to_string())?
+        .clamp(0, 20);
+
+    let mut parts = Vec::with_capacity(count as usize);
+    for idx in 0..count {
+        let item = env
+            .call_method(
+                &clip,
+                "getItemAt",
+                "(I)Landroid/content/ClipData$Item;",
+                &[JValue::Int(idx)],
+            )
+            .map_err(|e| {
+                let _ = env.exception_clear();
+                format!("getItemAt: {e}")
+            })?
+            .l()
+            .map_err(|e| e.to_string())?;
+        if item.is_null() {
+            continue;
+        }
+
+        // `coerceToText` converts plain text, HTML/Spanned rich text, URIs, and intents into text.
+        let mut piece = match env.call_method(
+            &item,
+            "coerceToText",
+            "(Landroid/content/Context;)Ljava/lang/CharSequence;",
+            &[JValue::Object(activity)],
+        ) {
+            Ok(val) => match val.l() {
+                Ok(cs) if !cs.is_null() => char_seq_to_string(env, &cs).unwrap_or_default(),
+                _ => String::new(),
+            },
+            Err(_) => {
+                let _ = env.exception_clear();
+                String::new()
+            }
+        };
+
+        if piece.is_empty() {
+            if let Ok(val) = env.call_method(&item, "getHtmlText", "()Ljava/lang/String;", &[]) {
+                if let Ok(html_obj) = val.l() {
+                    if !html_obj.is_null() {
+                        let html_str: String = env
+                            .get_string(&JString::from(html_obj))
+                            .map(Into::into)
+                            .unwrap_or_default();
+                        piece = strip_basic_html(&html_str);
+                    }
+                }
+            } else {
+                let _ = env.exception_clear();
+            }
+        }
+
+        if !piece.is_empty() {
+            parts.push(piece);
+        }
+    }
+
+    Ok(parts.join("\n"))
+}
+
+#[cfg(target_os = "android")]
+fn char_seq_to_string(
+    env: &mut jni::JNIEnv<'_>,
+    cs: &jni::objects::JObject<'_>,
+) -> Result<String, String> {
+    use jni::objects::JString;
+
+    let jstr_obj = env
+        .call_method(cs, "toString", "()Ljava/lang/String;", &[])
+        .map_err(|e| {
+            let _ = env.exception_clear();
+            format!("CharSequence.toString: {e}")
+        })?
+        .l()
+        .map_err(|e| e.to_string())?;
+    if jstr_obj.is_null() {
+        return Ok(String::new());
+    }
+    let jstr = JString::from(jstr_obj);
+    let text = env
+        .get_string(&jstr)
+        .map_err(|e| format!("JNI get_string: {e}"))?;
+    Ok(text.into())
+}
+
+#[cfg(target_os = "android")]
+fn strip_basic_html(html: &str) -> String {
+    let with_breaks = html
+        .replace("<br>", "\n")
+        .replace("<br/>", "\n")
+        .replace("<br />", "\n")
+        .replace("</p>", "\n")
+        .replace("</div>", "\n")
+        .replace("</li>", "\n");
+    let mut out = String::with_capacity(with_breaks.len());
+    let mut in_tag = false;
+    for ch in with_breaks.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    out.replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .trim()
+        .to_string()
 }
 
 #[tauri::command]

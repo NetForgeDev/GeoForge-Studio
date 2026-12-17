@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { getCurrentWindow } from "@tauri-apps/api/window";
   import {
     Search,
     Layers,
@@ -38,6 +37,11 @@
   let updateProgress = $state<AppUpdateProgress | null>(null);
   let pendingDbUpdates = $state<InstalledDbUpdate[]>([]);
   let checkingAllDbs = $state(false);
+  let mainScrollEl = $state<HTMLElement | null>(null);
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let touchStartTime = 0;
+  let swipeIgnored = false;
   let toast = $state<{ msg: string; isError: boolean } | null>(null);
 
   const THEME_CYCLE: ThemeId[] = ["midnight", "oled", "nord", "emerald", "light"];
@@ -168,15 +172,63 @@
     pendingDbUpdates = pendingDbUpdates.filter((u) => u.entry_id !== entryId);
   }
 
+  function onMainTouchStart(e: TouchEvent) {
+    if (e.touches.length !== 1 || (!snapshot?.is_mobile && window.innerWidth >= 768)) {
+      swipeIgnored = true;
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    if (target) {
+      if (target.closest("input, textarea, select, [contenteditable='true']")) {
+        swipeIgnored = true;
+        return;
+      }
+      const scrollable = target.closest(
+        "pre, table, .overflow-x-auto, .overflow-auto"
+      ) as HTMLElement | null;
+      if (scrollable && scrollable.scrollWidth > scrollable.clientWidth + 4) {
+        swipeIgnored = true;
+        return;
+      }
+    }
+    swipeIgnored = false;
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+    touchStartTime = Date.now();
+  }
+
+  function onMainTouchEnd(e: TouchEvent) {
+    if (
+      swipeIgnored ||
+      e.changedTouches.length !== 1 ||
+      (!snapshot?.is_mobile && window.innerWidth >= 768)
+    ) {
+      return;
+    }
+    const dx = e.changedTouches[0].clientX - touchStartX;
+    const dy = e.changedTouches[0].clientY - touchStartY;
+    const dt = Date.now() - touchStartTime;
+
+    if (dt > 650 || Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.6) {
+      return;
+    }
+
+    const tabs = window.innerWidth < 768 ? mobileNavItems : desktopNavItems;
+    const curIdx = tabs.findIndex((item) => item.id === activeTab);
+    if (curIdx < 0) return;
+
+    // LTR: swipe left (dx < 0) -> next tab; RTL (Persian): swipe right (dx > 0) -> next tab.
+    const step = (dx < 0 ? 1 : -1) * (lang === "fa" ? -1 : 1);
+    const nextIdx = curIdx + step;
+    if (nextIdx >= 0 && nextIdx < tabs.length) {
+      activeTab = tabs[nextIdx].id;
+      mainScrollEl?.scrollTo({ top: 0 });
+    }
+  }
+
   onMount(() => {
     let unlistenDb: (() => void) | undefined;
     let unlistenApp: (() => void) | undefined;
-    const revealWindow = () => {
-      requestAnimationFrame(() => {
-        getCurrentWindow().show().catch(() => {});
-      });
-    };
-    const fallbackReveal = setTimeout(revealWindow, 500);
 
     reloadState()
       .then(() => {
@@ -187,11 +239,7 @@
           runDbUpdateCheck(false);
         }
       })
-      .catch((e) => notify(String(e), true))
-      .finally(() => {
-        clearTimeout(fallbackReveal);
-        revealWindow();
-      });
+      .catch((e) => notify(String(e), true));
 
     // Periodic check while app stays open (backend skips until configured interval has elapsed)
     const dbTimer = setInterval(() => {
@@ -318,7 +366,12 @@
       </div>
     </header>
 
-    <main class="flex-1 overflow-y-auto overflow-x-hidden pb-20 md:pb-6">
+    <main
+      bind:this={mainScrollEl}
+      ontouchstart={onMainTouchStart}
+      ontouchend={onMainTouchEnd}
+      class="flex-1 overflow-y-auto overflow-x-hidden pb-20 md:pb-6"
+    >
       <div class="mx-auto w-full max-w-6xl p-4 sm:p-6">
       {#if snapshot}
         {#if activeTab === "lookup"}
