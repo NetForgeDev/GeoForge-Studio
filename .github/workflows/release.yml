@@ -101,7 +101,7 @@ jobs:
       matrix:
         include:
           - id: macos-all
-            platform: macos-latest
+            platform: macos-15-intel
             rust_target: "aarch64-apple-darwin,x86_64-apple-darwin"
           - id: linux-x64
             platform: ubuntu-22.04
@@ -123,7 +123,7 @@ jobs:
           version: 12
 
       - name: Mitigate macOS runner vmnet DNS blackouts
-        if: matrix.platform == 'macos-latest'
+        if: startsWith(matrix.id, 'macos-')
         run: |
           while IFS= read -r svc; do
             case "$svc" in

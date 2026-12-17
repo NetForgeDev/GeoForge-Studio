@@ -1,0 +1,92 @@
+name: Auto-Retry Unacquired Release Runners
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+jobs:
+  retry-unacquired-jobs:
+    runs-on: ubuntu-slim
+    steps:
+      - name: Safely retry release runs dropped before acquiring a runner
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          CUTOFF_EPOCH=$(( $(date -u +%s) - 86400 ))
+          RUNS_JSON=$(gh api "repos/${REPO}/actions/workflows/release.yml/runs?per_page=5")
+
+          ACTIVE_COUNT=$(echo "$RUNS_JSON" | jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          if [ "$ACTIVE_COUNT" -gt 0 ]; then
+            echo "A release workflow run is currently active; skipping."
+            exit 0
+          fi
+
+          CANDIDATES=$(echo "$RUNS_JSON" | jq -r --argjson cutoff "$CUTOFF_EPOCH" '
+            .workflow_runs[]
+            | select(.status == "completed" and .conclusion == "failure" and (.run_attempt // 1) < 6)
+            | select((.created_at | fromdateiso8601) >= $cutoff)
+            | "\(.id) \(.run_attempt // 1) \(.head_branch // "")"
+          ')
+
+          if [ -z "$CANDIDATES" ]; then
+            echo "No eligible failed release runs found in the last 24h."
+            exit 0
+          fi
+
+          while read -r RUN_ID ATTEMPT TAG_NAME; do
+            [ -z "$RUN_ID" ] && continue
+            echo "Inspecting run #${RUN_ID} (attempt ${ATTEMPT}, ref ${TAG_NAME})..."
+
+            JOBS_JSON=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/jobs?filter=latest&per_page=50")
+            NON_OK=$(echo "$JOBS_JSON" | jq -c '
+              [.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")]
+            ')
+            NON_OK_LEN=$(echo "$NON_OK" | jq 'length')
+
+            if [ "$NON_OK_LEN" -eq 0 ]; then
+              echo "  No non-success jobs found; skipping."
+              continue
+            fi
+
+            ALL_UNACQUIRED=true
+            for ROW in $(echo "$NON_OK" | jq -r '.[] | @base64'); do
+              JOB=$(echo "$ROW" | base64 -d)
+              JOB_ID=$(echo "$JOB" | jq -r '.id')
+              JOB_NAME=$(echo "$JOB" | jq -r '.name')
+              RUNNER_ID=$(echo "$JOB" | jq -r '.runner_id // 0')
+              RUNNER_NAME=$(echo "$JOB" | jq -r '.runner_name // ""')
+              STEPS_LEN=$(echo "$JOB" | jq -r '(.steps // []) | length')
+
+              if [ "$RUNNER_ID" -ne 0 ] || [ -n "$RUNNER_NAME" ] || [ "$STEPS_LEN" -ne 0 ]; then
+                echo "  Job '${JOB_NAME}' ran on a runner (runner_id=${RUNNER_ID}, steps=${STEPS_LEN}); not a queue drop."
+                ALL_UNACQUIRED=false
+                break
+              fi
+
+              ANNOT_COUNT=$(gh api "repos/${REPO}/check-runs/${JOB_ID}/annotations" 2>/dev/null \
+                | jq '[.[] | select((.message // "") | contains("The job was not acquired by Runner"))] | length' || echo "0")
+
+              if [ "$ANNOT_COUNT" -eq 0 ]; then
+                echo "  Job '${JOB_NAME}' lacks runner-acquisition annotation (likely manually cancelled); skipping."
+                ALL_UNACQUIRED=false
+                break
+              fi
+
+              echo "  Verified runner-acquisition drop on '${JOB_NAME}' (job ${JOB_ID})."
+            done
+
+            if [ "$ALL_UNACQUIRED" = true ]; then
+              echo "Triggering safe rerun of failed jobs for run #${RUN_ID}..."
+              gh run rerun "$RUN_ID" --failed -R "$REPO"
+              break
+            fi
+          done <<< "$CANDIDATES"
