@@ -4,6 +4,11 @@ All notable changes to **GeoForge Studio** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.5] - 2026-12-17
+
+### Changed
+- **Cleaner Database Hub UI:** Hid the `Check Update` button on databases that are not yet installed (showing `Download` before installation and `Update` + `Check Update` afterward), removed the inaccurate hardcoded `(~130MB)` label next to `City`, enabled `City` by default for the compact `GeoForge Iran` bundle, and replaced raw internal `geo_forge_v3` / `V3` labels with clean user-facing `GeoForge DB` naming.
+
 ## [1.3.4] - 2026-12-17
 
 ### Fixed
@@ -101,3 +106,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [1.3.2]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.3.2
 [1.3.3]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.3.3
 [1.3.4]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.3.4
+[1.3.5]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.3.5

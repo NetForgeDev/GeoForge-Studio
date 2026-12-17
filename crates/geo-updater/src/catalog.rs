@@ -116,8 +116,8 @@ pub fn default_catalog() -> Vec<DbCatalogEntry> {
     vec![
         DbCatalogEntry {
             id: "geoforge-global-v3".into(),
-            name: "GeoForge Global (V3 IPv4 + IPv6)".into(),
-            description: "Weekly NetForgeDev/GeoForge modular V3 binary database with Country, ASN, State, City, and Reverse CSR indexes.".into(),
+            name: "GeoForge Global (IPv4 + IPv6)".into(),
+            description: "Weekly NetForgeDev/GeoForge modular binary database with Country, ASN, State, City, and Reverse CSR indexes.".into(),
             source: DbSourceKind::GitHubRelease {
                 repo: "NetForgeDev/GeoForge".into(),
                 asset_name: "GeoForge.Global-IPv4_IPv6.zip".into(),
@@ -130,8 +130,8 @@ pub fn default_catalog() -> Vec<DbCatalogEntry> {
         },
         DbCatalogEntry {
             id: "geoforge-iran-v3".into(),
-            name: "GeoForge Iran (V3 IPv4 + IPv6)".into(),
-            description: "Compact weekly Iran-focused NetForgeDev/GeoForge V3 modular bundle with Reverse CSR indexes.".into(),
+            name: "GeoForge Iran (IPv4 + IPv6)".into(),
+            description: "Compact weekly Iran-focused NetForgeDev/GeoForge modular database with Country, ASN, State, City, and Reverse CSR indexes.".into(),
             source: DbSourceKind::GitHubRelease {
                 repo: "NetForgeDev/GeoForge".into(),
                 asset_name: "GeoForge.Iran-IPv4_IPv6.zip".into(),

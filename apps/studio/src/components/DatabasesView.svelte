@@ -73,6 +73,28 @@
     return providers.find((p) => p.id === id);
   }
 
+  function formatKind(kind: ProviderMeta["kind"]): string {
+    switch (kind) {
+      case "geo_forge_v3":
+        return "GeoForge DB";
+      case "max_mind_mmdb":
+        return "MaxMind MMDB";
+      case "ip2_location_bin":
+        return "IP2Location BIN";
+      case "csv":
+        return "CSV / CIDR";
+      default:
+        return kind;
+    }
+  }
+
+  function defaultModulesFor(entryId: string): GeoForgeModuleSelection {
+    return {
+      ...DEFAULT_MODULES,
+      city: entryId === "geoforge-iran-v3",
+    };
+  }
+
   function installedModulesFor(entryId: string): GeoForgeModuleSelection | null {
     const db = offlineDbs.find((d) => d.id === entryId);
     if (!db) return null;
@@ -97,7 +119,7 @@
     const next = { ...modulesByEntry };
     for (const entry of catalog) {
       if (entry.supports_modular_select && !next[entry.id]) {
-        next[entry.id] = installedModulesFor(entry.id) ?? { ...DEFAULT_MODULES };
+        next[entry.id] = installedModulesFor(entry.id) ?? defaultModulesFor(entry.id);
         changed = true;
       }
     }
@@ -107,7 +129,7 @@
   });
 
   function getModules(entryId: string): GeoForgeModuleSelection {
-    return modulesByEntry[entryId] ?? installedModulesFor(entryId) ?? DEFAULT_MODULES;
+    return modulesByEntry[entryId] ?? installedModulesFor(entryId) ?? defaultModulesFor(entryId);
   }
 
   function toggleModule(entryId: string, key: keyof GeoForgeModuleSelection, value: boolean) {
@@ -281,7 +303,7 @@
             {:else if meta}
               <div class="flex flex-wrap gap-1.5 text-[11px]">
                 <span class="rounded-md bg-sky-500/15 px-2 py-0.5 font-mono text-sky-600 dark:text-sky-300">
-                  {meta.kind}
+                  {formatKind(meta.kind)}
                 </span>
                 {#if db.version || meta.version}
                   <span class="rounded-md bg-slate-100 px-2 py-0.5 font-mono dark:bg-slate-800">
@@ -359,7 +381,7 @@
                 </label>
                 <label class="flex cursor-pointer items-center gap-1.5">
                   <input type="checkbox" checked={m.city} onchange={(e) => toggleModule(entry.id, "city", e.currentTarget.checked)} class="accent-sky-600" />
-                  City (~130MB)
+                  City
                 </label>
                 <label class="col-span-2 flex cursor-pointer items-center gap-1.5">
                   <input type="checkbox" checked={m.reverse_indexes} onchange={(e) => toggleModule(entry.id, "reverse_indexes", e.currentTarget.checked)} class="accent-sky-600" />
@@ -406,7 +428,7 @@
           {/if}
 
           <div class="flex flex-wrap gap-2">
-            {#if entry.source.type === "git_hub_release"}
+            {#if isInstalled && entry.source.type === "git_hub_release"}
               <button type="button" disabled={busy} onclick={() => checkUpdate(entry)} class="btn-secondary py-1.5 text-xs">
                 <RefreshCw class="h-3.5 w-3.5" />
                 {t(lang, "checkUpdate")}
@@ -424,7 +446,7 @@
             {/if}
             <button type="button" disabled={busy} onclick={() => downloadDb(entry)} class="btn-primary py-1.5 text-xs">
               <Download class="h-3.5 w-3.5" />
-              {busy ? "..." : t(lang, "downloadInstall")}
+              {busy ? "..." : isInstalled ? t(lang, "updateInstall") : t(lang, "downloadInstall")}
             </button>
           </div>
         </div>

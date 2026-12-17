@@ -179,7 +179,7 @@ fn read_android_clipboard_jni(
     env: &mut jni::JNIEnv<'_>,
     activity: &jni::objects::JObject<'_>,
 ) -> Result<String, String> {
-    use jni::objects::{JObject, JString, JValue};
+    use jni::objects::{JString, JValue};
 
     let service_name = env
         .new_string("clipboard")
