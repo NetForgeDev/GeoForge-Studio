@@ -1,8 +1,10 @@
 name: Auto-Retry Unacquired Release Runners
 
 on:
-  schedule:
-    - cron: "*/30 * * * *"
+  workflow_run:
+    workflows: ["Release GeoForge Studio"]
+    types:
+      - completed
   workflow_dispatch:
 
 permissions:
@@ -12,33 +14,44 @@ permissions:
 
 jobs:
   retry-unacquired-jobs:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 6)
     runs-on: ubuntu-slim
     steps:
       - name: Safely retry release runs dropped before acquiring a runner
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          TARGET_RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
 
-          CUTOFF_EPOCH=$(( $(date -u +%s) - 86400 ))
-          RUNS_JSON=$(gh api "repos/${REPO}/actions/workflows/release.yml/runs?per_page=5")
+          if [ "$EVENT_NAME" = "workflow_run" ] && [ -n "$TARGET_RUN_ID" ]; then
+            sleep 45
+            RUN_LIST=$(gh api "repos/${REPO}/actions/runs/${TARGET_RUN_ID}" \
+              | jq -r 'select(.status == "completed" and .conclusion == "failure" and (.run_attempt // 1) < 6) | "\(.id) \(.run_attempt // 1) \(.head_branch // "")"')
+          else
+            CUTOFF_EPOCH=$(( $(date -u +%s) - 86400 ))
+            RUNS_JSON=$(gh api "repos/${REPO}/actions/workflows/release.yml/runs?per_page=5")
 
-          ACTIVE_COUNT=$(echo "$RUNS_JSON" | jq '[.workflow_runs[] | select(.status != "completed")] | length')
-          if [ "$ACTIVE_COUNT" -gt 0 ]; then
-            echo "A release workflow run is currently active; skipping."
-            exit 0
+            ACTIVE_COUNT=$(echo "$RUNS_JSON" | jq '[.workflow_runs[] | select(.status != "completed")] | length')
+            if [ "$ACTIVE_COUNT" -gt 0 ]; then
+              echo "A release workflow run is currently active; skipping."
+              exit 0
+            fi
+
+            RUN_LIST=$(echo "$RUNS_JSON" | jq -r --argjson cutoff "$CUTOFF_EPOCH" '
+              .workflow_runs[]
+              | select(.status == "completed" and .conclusion == "failure" and (.run_attempt // 1) < 6)
+              | select((.created_at | fromdateiso8601) >= $cutoff)
+              | "\(.id) \(.run_attempt // 1) \(.head_branch // "")"
+            ')
           fi
 
-          CANDIDATES=$(echo "$RUNS_JSON" | jq -r --argjson cutoff "$CUTOFF_EPOCH" '
-            .workflow_runs[]
-            | select(.status == "completed" and .conclusion == "failure" and (.run_attempt // 1) < 6)
-            | select((.created_at | fromdateiso8601) >= $cutoff)
-            | "\(.id) \(.run_attempt // 1) \(.head_branch // "")"
-          ')
-
-          if [ -z "$CANDIDATES" ]; then
-            echo "No eligible failed release runs found in the last 24h."
+          if [ -z "$RUN_LIST" ]; then
+            echo "No eligible failed release runs found."
             exit 0
           fi
 
@@ -89,4 +102,4 @@ jobs:
               gh run rerun "$RUN_ID" --failed -R "$REPO"
               break
             fi
-          done <<< "$CANDIDATES"
+          done <<< "$RUN_LIST"
