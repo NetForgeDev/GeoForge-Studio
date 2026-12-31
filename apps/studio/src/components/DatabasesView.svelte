@@ -273,7 +273,7 @@
     {/if}
 
     {#if offlineDbs.length === 0}
-      <p class="text-xs text-slate-500">No offline databases registered yet. Download one below or add a local folder/file.</p>
+      <p class="text-xs text-slate-500">{t(lang, "emptyDbsHint")}</p>
     {:else}
       <div class="grid gap-3 md:grid-cols-2">
         {#each offlineDbs as db}

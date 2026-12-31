@@ -42,8 +42,6 @@ pub struct AppSettings {
     pub proxy: Option<String>,
     #[serde(default = "default_true")]
     pub proxy_remote_dns: bool,
-    #[serde(default = "default_doh")]
-    pub doh_url: String,
     #[serde(default)]
     pub dns: DnsConfig,
     #[serde(default = "default_true")]
@@ -66,10 +64,6 @@ fn default_lang() -> String {
 
 fn default_theme() -> String {
     "midnight".into()
-}
-
-fn default_doh() -> String {
-    "https://cloudflare-dns.com/dns-query".into()
 }
 
 fn default_history_limit() -> usize {
@@ -148,7 +142,6 @@ impl Default for AppSettings {
             theme: default_theme(),
             proxy: None,
             proxy_remote_dns: true,
-            doh_url: default_doh(),
             dns: DnsConfig::default(),
             auto_check_updates: true,
             history_limit: default_history_limit(),

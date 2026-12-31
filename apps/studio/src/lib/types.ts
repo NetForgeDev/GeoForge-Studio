@@ -278,7 +278,6 @@ export interface AppSettings {
   theme: ThemeId | "dark";
   proxy?: string | null;
   proxy_remote_dns: boolean;
-  doh_url: string;
   dns: DnsConfig;
   auto_check_updates: boolean;
   history_limit: number;

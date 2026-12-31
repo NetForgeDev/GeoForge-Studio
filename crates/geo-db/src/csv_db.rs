@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -56,17 +57,58 @@ impl Default for CsvSchema {
     }
 }
 
-#[derive(Debug, Clone)]
+struct StringPool {
+    items: Vec<String>,
+    map: HashMap<String, u32>,
+}
+
+impl StringPool {
+    fn new() -> Self {
+        Self {
+            items: vec![String::new()],
+            map: HashMap::new(),
+        }
+    }
+
+    fn intern(&mut self, value: Option<String>) -> u32 {
+        let Some(s) = value else { return 0 };
+        if s.is_empty() {
+            return 0;
+        }
+        if let Some(&id) = self.map.get(&s) {
+            return id;
+        }
+        let Ok(id) = u32::try_from(self.items.len()) else {
+            return 0;
+        };
+        self.map.insert(s.clone(), id);
+        self.items.push(s);
+        id
+    }
+
+    fn into_items(self) -> Vec<String> {
+        self.items
+    }
+}
+
+#[inline]
+fn pool_str(strings: &[String], id: u32) -> Option<&str> {
+    (id != 0)
+        .then(|| strings.get(id as usize).map(String::as_str))
+        .flatten()
+}
+
+#[derive(Debug, Clone, Copy)]
 struct CsvPayload {
-    country_code: Option<String>,
-    country: Option<String>,
-    region: Option<String>,
-    city: Option<String>,
+    country_code: u32,
+    country: u32,
+    region: u32,
+    city: u32,
     lat: Option<f64>,
     lon: Option<f64>,
-    timezone: Option<String>,
-    asn: Option<String>,
-    isp: Option<String>,
+    timezone: u32,
+    asn: u32,
+    isp: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -90,6 +132,7 @@ pub struct CsvDb {
     id: String,
     name: String,
     path: PathBuf,
+    strings: Vec<String>,
     v4: Vec<V4Entry>,
     v6: Vec<V6Entry>,
 }
@@ -142,11 +185,12 @@ impl CsvDb {
             }
         }
 
+        let mut pool = StringPool::new();
         let mut v4 = Vec::new();
         let mut v6 = Vec::new();
 
         if !first_is_header {
-            parse_row(&first_cols, &cfg, &mut v4, &mut v6);
+            parse_row(&first_cols, &cfg, &mut pool, &mut v4, &mut v6);
         }
         for line in lines {
             let line = line?;
@@ -155,7 +199,7 @@ impl CsvDb {
                 continue;
             }
             let cols = split_csv_line(trimmed, cfg.delimiter);
-            parse_row(&cols, &cfg, &mut v4, &mut v6);
+            parse_row(&cols, &cfg, &mut pool, &mut v4, &mut v6);
         }
 
         if v4.is_empty() && v6.is_empty() {
@@ -183,6 +227,7 @@ impl CsvDb {
             id: id.into(),
             name: name.into(),
             path,
+            strings: pool.into_items(),
             v4,
             v6,
         })
@@ -241,17 +286,19 @@ impl CsvDb {
             query.trim().to_string(),
             ip_type,
         );
-        rec.country_code = data.country_code.clone();
-        rec.country = data.country.clone();
-        rec.flag = data.country_code.as_deref().map(iso_to_flag);
-        rec.region = data.region.clone();
-        rec.city = data.city.clone();
+        let cc = pool_str(&self.strings, data.country_code);
+        let isp = pool_str(&self.strings, data.isp);
+        rec.country_code = cc.map(ToString::to_string);
+        rec.country = pool_str(&self.strings, data.country).map(ToString::to_string);
+        rec.flag = cc.map(iso_to_flag);
+        rec.region = pool_str(&self.strings, data.region).map(ToString::to_string);
+        rec.city = pool_str(&self.strings, data.city).map(ToString::to_string);
         rec.latitude = data.lat;
         rec.longitude = data.lon;
-        rec.timezone = data.timezone.clone();
-        rec.asn = data.asn.clone();
-        rec.isp = data.isp.clone();
-        rec.is_datacenter = data.isp.as_deref().map(is_datacenter_isp);
+        rec.timezone = pool_str(&self.strings, data.timezone).map(ToString::to_string);
+        rec.asn = pool_str(&self.strings, data.asn).map(ToString::to_string);
+        rec.isp = isp.map(ToString::to_string);
+        rec.is_datacenter = isp.map(is_datacenter_isp);
         rec.latency_us = Some(started.elapsed().as_micros() as u64);
         Ok(rec)
     }
@@ -272,10 +319,10 @@ impl GeoProvider for CsvDb {
             .map(|e| &e.data)
             .chain(self.v6.iter().map(|e| &e.data))
         {
-            has_country |= d.country_code.is_some() || d.country.is_some();
-            has_asn |= d.asn.is_some() || d.isp.is_some();
-            has_state |= d.region.is_some();
-            has_city |= d.city.is_some();
+            has_country |= d.country_code != 0 || d.country != 0;
+            has_asn |= d.asn != 0 || d.isp != 0;
+            has_state |= d.region != 0;
+            has_city |= d.city != 0;
             if has_country && has_asn && has_state && has_city {
                 break;
             }
@@ -321,7 +368,7 @@ impl ReverseGeoProvider for CsvDb {
             let matches = self
                 .v4
                 .iter()
-                .filter(|e| payload_matches(&e.data, query.field, &q));
+                .filter(|e| payload_matches(&self.strings, &e.data, query.field, &q));
             if query.as_cidr {
                 let mut cidrs = Vec::new();
                 for e in matches {
@@ -353,7 +400,7 @@ impl ReverseGeoProvider for CsvDb {
             let matches = self
                 .v6
                 .iter()
-                .filter(|e| payload_matches(&e.data, query.field, &q));
+                .filter(|e| payload_matches(&self.strings, &e.data, query.field, &q));
             if query.as_cidr {
                 let mut cidrs = Vec::new();
                 for e in matches {
@@ -395,43 +442,32 @@ impl ReverseGeoProvider for CsvDb {
     }
 }
 
-fn payload_matches(p: &CsvPayload, field: ReverseField, q: &str) -> bool {
+fn payload_matches(strings: &[String], p: &CsvPayload, field: ReverseField, q: &str) -> bool {
     match field {
         ReverseField::Country => {
-            p.country_code
-                .as_deref()
+            pool_str(strings, p.country_code)
                 .map(|v| v.eq_ignore_ascii_case(q))
                 .unwrap_or(false)
-                || p.country
-                    .as_deref()
+                || pool_str(strings, p.country)
                     .map(|v| v.to_lowercase() == q)
                     .unwrap_or(false)
         }
         ReverseField::Asn => {
             let qn = q.trim_start_matches("as");
-            p.asn
-                .as_deref()
+            pool_str(strings, p.asn)
                 .map(|v| v.to_lowercase().trim_start_matches("as") == qn)
                 .unwrap_or(false)
         }
-        ReverseField::Isp => p
-            .isp
-            .as_deref()
+        ReverseField::Isp => pool_str(strings, p.isp)
             .map(|v| v.to_lowercase().contains(q))
             .unwrap_or(false),
-        ReverseField::State => p
-            .region
-            .as_deref()
+        ReverseField::State => pool_str(strings, p.region)
             .map(|v| v.to_lowercase().contains(q))
             .unwrap_or(false),
-        ReverseField::Timezone => p
-            .timezone
-            .as_deref()
+        ReverseField::Timezone => pool_str(strings, p.timezone)
             .map(|v| v.to_lowercase().contains(q))
             .unwrap_or(false),
-        ReverseField::City => p
-            .city
-            .as_deref()
+        ReverseField::City => pool_str(strings, p.city)
             .map(|v| v.to_lowercase().contains(q))
             .unwrap_or(false),
     }
@@ -515,23 +551,30 @@ fn infer_headerless(cols: &[String], cfg: &mut CsvSchema) {
     }
 }
 
-fn parse_row(cols: &[String], cfg: &CsvSchema, v4: &mut Vec<V4Entry>, v6: &mut Vec<V6Entry>) {
+fn parse_row(
+    cols: &[String],
+    cfg: &CsvSchema,
+    pool: &mut StringPool,
+    v4: &mut Vec<V4Entry>,
+    v6: &mut Vec<V6Entry>,
+) {
     let data = CsvPayload {
-        country_code: get_opt(cols, cfg.country_code_col).map(|s| s.to_ascii_uppercase()),
-        country: get_opt(cols, cfg.country_col),
-        region: get_opt(cols, cfg.region_col),
-        city: get_opt(cols, cfg.city_col),
+        country_code: pool
+            .intern(get_opt(cols, cfg.country_code_col).map(|s| s.to_ascii_uppercase())),
+        country: pool.intern(get_opt(cols, cfg.country_col)),
+        region: pool.intern(get_opt(cols, cfg.region_col)),
+        city: pool.intern(get_opt(cols, cfg.city_col)),
         lat: get_opt(cols, cfg.lat_col).and_then(|s| s.parse().ok()),
         lon: get_opt(cols, cfg.lon_col).and_then(|s| s.parse().ok()),
-        timezone: get_opt(cols, cfg.timezone_col),
-        asn: get_opt(cols, cfg.asn_col).map(|s| {
+        timezone: pool.intern(get_opt(cols, cfg.timezone_col)),
+        asn: pool.intern(get_opt(cols, cfg.asn_col).map(|s| {
             if s.to_ascii_uppercase().starts_with("AS") {
                 s.to_ascii_uppercase()
             } else {
                 format!("AS{s}")
             }
-        }),
-        isp: get_opt(cols, cfg.isp_col),
+        })),
+        isp: pool.intern(get_opt(cols, cfg.isp_col)),
     };
 
     if let Some(ci) = cfg.cidr_col {

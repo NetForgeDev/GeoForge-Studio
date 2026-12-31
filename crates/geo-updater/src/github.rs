@@ -32,22 +32,27 @@ pub struct UpdateCheckResult {
     pub asset_size_bytes: u64,
 }
 
-pub async fn fetch_latest_release(
-    repo: &str,
-    github_token: Option<&str>,
-    proxy: Option<&str>,
-) -> Result<ReleaseInfo, GeoError> {
+/// Builds a shared rustls-backed HTTP client with optional proxy and versioned User-Agent.
+pub fn build_http_client(timeout_secs: u64, proxy: Option<&str>) -> Result<Client, GeoError> {
     let mut builder = Client::builder()
-        .timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(timeout_secs))
         .user_agent(concat!("GeoForge-Studio/", env!("CARGO_PKG_VERSION")));
     if let Some(p) = proxy.filter(|s| !s.trim().is_empty()) {
         let prx = reqwest::Proxy::all(p.trim())
             .map_err(|e| GeoError::Provider(format!("invalid proxy: {e}")))?;
         builder = builder.proxy(prx);
     }
-    let client = builder
+    builder
         .build()
-        .map_err(|e| GeoError::Provider(e.to_string()))?;
+        .map_err(|e| GeoError::Provider(e.to_string()))
+}
+
+pub async fn fetch_latest_release(
+    repo: &str,
+    github_token: Option<&str>,
+    proxy: Option<&str>,
+) -> Result<ReleaseInfo, GeoError> {
+    let client = build_http_client(15, proxy)?;
 
     let url = format!(
         "https://api.github.com/repos/{}/releases/latest",

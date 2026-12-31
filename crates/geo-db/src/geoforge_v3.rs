@@ -621,50 +621,18 @@ impl GeoForgeV3Db {
         as_cidr: bool,
         limit: usize,
     ) -> ReverseOutput {
-        let (Some(ranges), Some(index)) = (ranges, index) else {
-            return empty_reverse_output(as_cidr);
-        };
-        if ids.is_empty() || limit == 0 {
-            return empty_reverse_output(as_cidr);
-        }
-
-        if as_cidr {
-            let mut cidrs = Vec::new();
-            index.collect_spans(ids, |r0, r1| {
-                if r0 >= ranges.count || r1 >= ranges.count || r0 > r1 {
-                    return true;
-                }
-                let s = ranges.start_v4(r0);
-                let e = if r1 + 1 < ranges.count {
-                    ranges.start_v4(r1 + 1).saturating_sub(1)
-                } else {
-                    u32::MAX
-                };
-                let remaining = limit.saturating_sub(cidrs.len());
-                cidrs.extend(summarize_v4_range(s, e, remaining));
-                cidrs.len() < limit
-            });
-            ReverseOutput::Cidrs(cidrs)
-        } else {
-            let mut out = Vec::new();
-            index.collect_spans(ids, |r0, r1| {
-                if r0 >= ranges.count || r1 >= ranges.count || r0 > r1 {
-                    return true;
-                }
-                let s = ranges.start_v4(r0);
-                let e = if r1 + 1 < ranges.count {
-                    ranges.start_v4(r1 + 1).saturating_sub(1)
-                } else {
-                    u32::MAX
-                };
-                out.push(IpRange {
-                    start: Ipv4Addr::from(s).to_string(),
-                    end: Ipv4Addr::from(e).to_string(),
-                });
-                out.len() < limit
-            });
-            ReverseOutput::Ranges(out)
-        }
+        collect_reverse_output(
+            ranges,
+            index,
+            ids,
+            as_cidr,
+            limit,
+            |r, i| r.start_v4(i),
+            u32::MAX,
+            |x| x.saturating_sub(1),
+            summarize_v4_range,
+            |x| Ipv4Addr::from(x).to_string(),
+        )
     }
 
     fn read_reverse_v6(
@@ -674,50 +642,18 @@ impl GeoForgeV3Db {
         as_cidr: bool,
         limit: usize,
     ) -> ReverseOutput {
-        let (Some(ranges), Some(index)) = (ranges, index) else {
-            return empty_reverse_output(as_cidr);
-        };
-        if ids.is_empty() || limit == 0 {
-            return empty_reverse_output(as_cidr);
-        }
-
-        if as_cidr {
-            let mut cidrs = Vec::new();
-            index.collect_spans(ids, |r0, r1| {
-                if r0 >= ranges.count || r1 >= ranges.count || r0 > r1 {
-                    return true;
-                }
-                let s = ranges.start_v6(r0);
-                let e = if r1 + 1 < ranges.count {
-                    ranges.start_v6(r1 + 1).saturating_sub(1)
-                } else {
-                    u128::MAX
-                };
-                let remaining = limit.saturating_sub(cidrs.len());
-                cidrs.extend(summarize_v6_range(s, e, remaining));
-                cidrs.len() < limit
-            });
-            ReverseOutput::Cidrs(cidrs)
-        } else {
-            let mut out = Vec::new();
-            index.collect_spans(ids, |r0, r1| {
-                if r0 >= ranges.count || r1 >= ranges.count || r0 > r1 {
-                    return true;
-                }
-                let s = ranges.start_v6(r0);
-                let e = if r1 + 1 < ranges.count {
-                    ranges.start_v6(r1 + 1).saturating_sub(1)
-                } else {
-                    u128::MAX
-                };
-                out.push(IpRange {
-                    start: Ipv6Addr::from(s).to_string(),
-                    end: Ipv6Addr::from(e).to_string(),
-                });
-                out.len() < limit
-            });
-            ReverseOutput::Ranges(out)
-        }
+        collect_reverse_output(
+            ranges,
+            index,
+            ids,
+            as_cidr,
+            limit,
+            |r, i| r.start_v6(i),
+            u128::MAX,
+            |x| x.saturating_sub(1),
+            summarize_v6_range,
+            |x| Ipv6Addr::from(x).to_string(),
+        )
     }
 }
 
@@ -831,6 +767,65 @@ impl ReverseGeoProvider for GeoForgeV3Db {
             ipv6,
             latency_us: started.elapsed().as_micros() as u64,
         })
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_reverse_output<T: Copy>(
+    ranges: Option<&MmapRanges>,
+    index: Option<&MmapReverseIndex>,
+    ids: &[usize],
+    as_cidr: bool,
+    limit: usize,
+    start_at: impl Fn(&MmapRanges, usize) -> T,
+    max_val: T,
+    sub_one: impl Fn(T) -> T,
+    summarize: impl Fn(T, T, usize) -> Vec<String>,
+    fmt_ip: impl Fn(T) -> String,
+) -> ReverseOutput {
+    let (Some(ranges), Some(index)) = (ranges, index) else {
+        return empty_reverse_output(as_cidr);
+    };
+    if ids.is_empty() || limit == 0 {
+        return empty_reverse_output(as_cidr);
+    }
+
+    if as_cidr {
+        let mut cidrs = Vec::new();
+        index.collect_spans(ids, |r0, r1| {
+            if r0 >= ranges.count || r1 >= ranges.count || r0 > r1 {
+                return true;
+            }
+            let s = start_at(ranges, r0);
+            let e = if r1 + 1 < ranges.count {
+                sub_one(start_at(ranges, r1 + 1))
+            } else {
+                max_val
+            };
+            let remaining = limit.saturating_sub(cidrs.len());
+            cidrs.extend(summarize(s, e, remaining));
+            cidrs.len() < limit
+        });
+        ReverseOutput::Cidrs(cidrs)
+    } else {
+        let mut out = Vec::new();
+        index.collect_spans(ids, |r0, r1| {
+            if r0 >= ranges.count || r1 >= ranges.count || r0 > r1 {
+                return true;
+            }
+            let s = start_at(ranges, r0);
+            let e = if r1 + 1 < ranges.count {
+                sub_one(start_at(ranges, r1 + 1))
+            } else {
+                max_val
+            };
+            out.push(IpRange {
+                start: fmt_ip(s),
+                end: fmt_ip(e),
+            });
+            out.len() < limit
+        });
+        ReverseOutput::Ranges(out)
     }
 }
 

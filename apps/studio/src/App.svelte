@@ -292,7 +292,7 @@
       <div class="min-w-0">
         <div class="truncate text-sm font-bold tracking-tight">{t(lang, "appTitle")}</div>
         <div class="text-[11px] text-slate-500">
-          v{snapshot?.app_version ?? "1.3.5"} • {snapshot?.is_portable ? "portable" : (snapshot?.os ?? "studio")}
+          v{snapshot?.app_version ?? "1.3.6"} • {snapshot?.is_portable ? "portable" : (snapshot?.os ?? "studio")}
         </div>
       </div>
     </div>

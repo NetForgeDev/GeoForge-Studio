@@ -248,7 +248,7 @@
       <div class="flex flex-wrap items-center justify-between gap-2">
         <label class="inline-flex items-center gap-2 text-xs font-medium">
           <input type="checkbox" bind:checked={draft.enabled} class="h-4 w-4 accent-sky-600" />
-          Enabled in default lookup
+          {t(lang, "enabledInLookup")}
         </label>
         <div class="flex gap-2">
           {#if draft.id}
@@ -266,11 +266,11 @@
 
       <div class="grid gap-3 sm:grid-cols-2">
         <div>
-          <label for="api-profile-name" class="mb-1 block text-xs text-slate-500">Profile Name</label>
+          <label for="api-profile-name" class="mb-1 block text-xs text-slate-500">{t(lang, "profileNameLabel")}</label>
           <input id="api-profile-name" type="text" bind:value={draft.name} class="input-base text-xs" />
         </div>
         <div>
-          <div class="mb-1 block text-xs text-slate-500">HTTP Method & Timeout (ms)</div>
+          <div class="mb-1 block text-xs text-slate-500">{t(lang, "httpMethodTimeoutLabel")}</div>
           <div class="flex gap-2">
             <select aria-label="HTTP Method" bind:value={draft.method} class="input-base w-28 text-xs">
               <option value="GET">GET</option>
@@ -280,14 +280,14 @@
           </div>
         </div>
         <div class="sm:col-span-2">
-          <label for="api-url-template" class="mb-1 block text-xs text-slate-500">URL Template (use {"{ip}"} and optional {"{token}"})</label>
+          <label for="api-url-template" class="mb-1 block text-xs text-slate-500">{t(lang, "urlTemplateLabel")}</label>
           <input id="api-url-template" type="text" bind:value={draft.url_template} dir="ltr" class="input-base font-mono text-xs" />
         </div>
       </div>
 
       <div class="rounded-xl border border-slate-200 p-3.5 dark:border-slate-800 space-y-3">
         <div class="flex flex-wrap items-center gap-3">
-          <span class="text-xs font-medium">Auth Mode:</span>
+          <span class="text-xs font-medium">{t(lang, "authModeLabel")}</span>
           <select
             aria-label="Auth Mode"
             value={draft.auth.type}
@@ -324,7 +324,7 @@
       </div>
 
       <details class="rounded-xl border border-slate-200 p-3.5 dark:border-slate-800">
-        <summary class="cursor-pointer text-xs font-semibold">JSONPath Response Field Mapping</summary>
+        <summary class="cursor-pointer text-xs font-semibold">{t(lang, "jsonMappingSummary")}</summary>
         <div class="mt-3 grid gap-2.5 sm:grid-cols-3 text-xs" dir="ltr">
           <label>Country Code <input bind:value={draft.mapping.country_code} class="input-base mt-1 py-1 font-mono text-xs" /></label>
           <label>Country Name <input bind:value={draft.mapping.country} class="input-base mt-1 py-1 font-mono text-xs" /></label>
@@ -339,7 +339,7 @@
       </details>
 
       <details class="rounded-xl border border-slate-200 p-3.5 dark:border-slate-800">
-        <summary class="cursor-pointer text-xs font-semibold">Native Batch Endpoint & Proxy (Optional)</summary>
+        <summary class="cursor-pointer text-xs font-semibold">{t(lang, "batchProxySummary")}</summary>
         <div class="mt-3 space-y-3 text-xs">
           <label class="inline-flex items-center gap-2">
             <input
@@ -348,7 +348,7 @@
               onchange={(e) => toggleBatchConfig(e.currentTarget.checked)}
               class="accent-sky-600"
             />
-            Enable native POST batch endpoint
+            {t(lang, "enableBatchLabel")}
           </label>
 
           {#if draft.batch}

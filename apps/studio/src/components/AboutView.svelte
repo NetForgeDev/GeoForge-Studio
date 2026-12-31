@@ -54,7 +54,7 @@
         <div>
           <h2 class="text-lg font-bold tracking-tight">GeoForge Studio</h2>
           <p class="text-xs text-slate-500 dark:text-slate-400">
-            Cross-Platform Zero-Copy GeoIP Studio • Created by <strong class="text-slate-700 dark:text-slate-200">NetForgeDev</strong>
+            {t(lang, "aboutSubtitle")} <strong class="text-slate-700 dark:text-slate-200">NetForgeDev</strong>
           </p>
           <div class="mt-2 flex flex-wrap gap-2 text-[11px]">
             <span class="rounded-full bg-sky-500/15 px-2.5 py-0.5 font-mono font-medium text-sky-600 dark:text-sky-300">
@@ -180,48 +180,47 @@
   <section class="grid gap-4 sm:grid-cols-3">
     <div class="glass-card p-4 space-y-1.5">
       <Cpu class="h-5 w-5 text-sky-500" />
-      <div class="text-xs font-semibold">Zero-Copy Rust Core</div>
+      <div class="text-xs font-semibold">{t(lang, "aboutZeroCopyTitle")}</div>
       <p class="text-[11px] text-slate-500 dark:text-slate-400">
-        Memory-mapped binary search (memmap2) for GeoForge V3, MaxMind MMDB, IP2Location BIN, and CSV.
+        {t(lang, "aboutZeroCopyDesc")}
       </p>
     </div>
     <div class="glass-card p-4 space-y-1.5">
       <ShieldCheck class="h-5 w-5 text-emerald-500" />
-      <div class="text-xs font-semibold">Reverse & Firewall Rules</div>
+      <div class="text-xs font-semibold">{t(lang, "aboutReverseTitle")}</div>
       <p class="text-[11px] text-slate-500 dark:text-slate-400">
-        Instant CSR index lookup generating CIDR lists for MikroTik, Nginx, iptables, nftables, and Sing-box.
+        {t(lang, "aboutReverseDesc")}
       </p>
     </div>
     <div class="glass-card p-4 space-y-1.5">
       <HardDrive class="h-5 w-5 text-violet-500" />
-      <div class="text-xs font-semibold">Portable & Cross-Platform</div>
+      <div class="text-xs font-semibold">{t(lang, "aboutPortableTitle")}</div>
       <p class="text-[11px] text-slate-500 dark:text-slate-400">
-        Place an empty <code class="font-mono">portable.flag</code> beside the app binary on desktop to keep all data self-contained.
+        {t(lang, "aboutPortableDesc")}
       </p>
     </div>
   </section>
 
   <section class="glass-card p-5 space-y-3 text-xs">
-    <h3 class="font-semibold text-sm">Links & Attribution</h3>
+    <h3 class="font-semibold text-sm">{t(lang, "aboutLinksTitle")}</h3>
     <div class="flex flex-wrap gap-2.5">
       <button
         type="button"
         onclick={() => openExternalUrl("https://github.com/NetForgeDev/GeoForge-Studio")}
         class="btn-secondary py-1.5 text-xs"
       >
-        GeoForge-Studio GitHub <ExternalLink class="h-3.5 w-3.5" />
+        {t(lang, "aboutRepoBtn")} <ExternalLink class="h-3.5 w-3.5" />
       </button>
       <button
         type="button"
         onclick={() => openExternalUrl("https://github.com/NetForgeDev/GeoForge")}
         class="btn-secondary py-1.5 text-xs"
       >
-        GeoForge Weekly DBs <ExternalLink class="h-3.5 w-3.5" />
+        {t(lang, "aboutDbRepoBtn")} <ExternalLink class="h-3.5 w-3.5" />
       </button>
     </div>
     <p class="text-[11px] text-slate-500 dark:text-slate-400">
-      Built with Rust, Tauri v2, Svelte 5, and Tailwind CSS v4. Licensed under the NetForgeDev Source-Available License (personal &amp; internal use; redistribution, rebranding, or app store publishing prohibited without written permission).
-      Bundled fonts (Inter &amp; Vazirmatn — SIL OFL-1.1) and country flags (flag-icons — MIT) are open-source.
+      {t(lang, "aboutLicenseNote")}
     </p>
   </section>
 </div>

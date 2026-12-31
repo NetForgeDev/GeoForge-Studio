@@ -8,5 +8,6 @@ pub use catalog::{
 };
 pub use downloader::{download_and_install, DownloadPhase, DownloadProgress, InstallOutcome};
 pub use github::{
-    check_github_update, fetch_latest_release, ReleaseAsset, ReleaseInfo, UpdateCheckResult,
+    build_http_client, check_github_update, fetch_latest_release, ReleaseAsset, ReleaseInfo,
+    UpdateCheckResult,
 };

@@ -4,6 +4,25 @@ All notable changes to **GeoForge Studio** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.6] - 2026-12-31
+
+### Added
+- **Full Persian / English UI Coverage:** Localized remaining English labels across `Settings`, `About`, `APIs`, `Databases`, and `Local API` views.
+- **DB-IP Lite Month-Rollover Fallback:** Automatic previous-month fallback when the current month's DB-IP archive returns HTTP 404 early in the month.
+- **CSV Overlapping CIDR Support & String Interning:** `CsvDb` now resolves nested/overlapping ranges to the most specific match (via prefix `max_end`) and interns repeated strings in a compact `StringPool`, cutting heap allocations and RAM usage significantly.
+- **Local API Target Normalization & Reverse DB Selection:** Integrated `clean_single_query` across Local HTTP API lookup/batch routes and ensured `/reverse` selects enabled reverse-capable databases automatically.
+
+### Changed
+- **Shared HTTP Client & Versioned User-Agent:** Extracted `geo_updater::build_http_client` reused across `github.rs`, `downloader.rs`, and `updater.rs`, with consistent `GeoForge-Studio/<version>` User-Agent headers.
+- **Throttled Download Progress & Parallel Batch DNS:** Limited download progress IPC events to ~10 Hz / 1% steps, offloaded archive extraction/swap/open operations to `spawn_blocking`, and deduplicated concurrent DNS resolution (`buffer_unordered(8)`) in batch lookups.
+- **GeoForge V3 Reverse Deduplication & Cleanup:** Unified `read_reverse_v4`/`read_reverse_v6` into `collect_reverse_output`, removed dead `doh_url` from `AppSettings` and dead `IRANSansX` `@font-face` rules, and changed `write_clipboard_text` return type to `Result<(), String>`.
+- **CI & Release Hardening:** Added `cargo fmt --all -- --check`, `cargo check -p geo-studio`, and `--frozen-lockfile` to `ci.yml`; switched `release.yml` to SemVer tag validation, draft-first atomic publishing (waiting for both Desktop and Android before uploading `SHA256SUMS.txt` and publishing), deterministic APK selection, and fail-fast Android signing secrets.
+
+### Fixed
+- **Security:** Enforced non-empty API token in Local API when `require_token` is enabled, made in-app updater SHA-256 verification fail-closed, rejected unsafe executable extensions/`content://` paths in `write_text_file`, and sanitized firewall export tokens.
+- **Core & DB Readers:** Fixed domain resolution before online HTTP API calls in Lookup/Batch, fixed IP2Location `ptr + 3` garbage country reads when `country_code` is `"-"`, added bounds/overflow checks in GeoForge V3 reverse indexes, fixed HTTP status checking in API `lookup_batch`, fixed DNS `#fragment`/DoH `/resolve`/`tx_id` checks and cached DoT `ClientConfig`, added multi-address STUN fallback and namespace-tolerant UPnP XML parsing, converted `Ranges` to valid CIDRs for Nginx/iptables/nftables/Sing-box/MikroTik IPv6 exports, and added `[` `]` + Persian punctuation delimiters to target extraction.
+- **Frontend & UX:** Fixed `SettingsView` empty DNS preset reset and unsaved `proxy_remote_dns` during DNS tests, fixed `partial` settings persistence and `history_limit` clamping, fixed `App.svelte` toast timer cleanup and auto-update status counts, fixed `ApisView` new profile `id` sync and empty JSONPath mapping normalization, fixed stale provider selection in `BatchView`/`ReverseView`, sanitized export filenames, hid frozen download progress bars on failure, and added `localStorage` quota-pressure fallback for lookup history.
+
 ## [1.3.5] - 2026-12-17
 
 ### Changed
@@ -107,3 +126,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [1.3.3]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.3.3
 [1.3.4]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.3.4
 [1.3.5]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.3.5
+[1.3.6]: https://github.com/NetForgeDev/GeoForge-Studio/releases/tag/v1.3.6

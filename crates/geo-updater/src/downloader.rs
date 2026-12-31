@@ -6,7 +6,6 @@ use std::time::{Duration, Instant};
 use flate2::read::GzDecoder;
 use futures_util::StreamExt;
 use geo_core::GeoError;
-use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use zip::ZipArchive;
 
@@ -14,7 +13,7 @@ use crate::catalog::{
     should_extract_geoforge_entry, DbArchiveFormat, DbCatalogEntry, DbSourceKind,
     GeoForgeModuleSelection,
 };
-use crate::github::check_github_update;
+use crate::github::{build_http_client, check_github_update};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -83,17 +82,7 @@ where
         }
     };
 
-    let mut builder = Client::builder()
-        .timeout(Duration::from_secs(600))
-        .user_agent(concat!("GeoForge-Studio/", env!("CARGO_PKG_VERSION")));
-    if let Some(p) = proxy.filter(|s| !s.trim().is_empty()) {
-        let prx = reqwest::Proxy::all(p.trim())
-            .map_err(|e| GeoError::Provider(format!("invalid proxy: {e}")))?;
-        builder = builder.proxy(prx);
-    }
-    let client = builder
-        .build()
-        .map_err(|e| GeoError::Provider(e.to_string()))?;
+    let client = build_http_client(600, proxy)?;
 
     let mut resp = client
         .get(&download_url)

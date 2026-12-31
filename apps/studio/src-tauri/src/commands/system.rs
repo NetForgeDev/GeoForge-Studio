@@ -133,7 +133,7 @@ pub async fn read_clipboard_text(
 }
 
 #[tauri::command]
-pub async fn write_clipboard_text(app: AppHandle, text: String) -> Result<String, String> {
+pub async fn write_clipboard_text(app: AppHandle, text: String) -> Result<(), String> {
     #[cfg(mobile)]
     {
         let (tx, rx) = tokio::sync::oneshot::channel();
@@ -142,7 +142,6 @@ pub async fn write_clipboard_text(app: AppHandle, text: String) -> Result<String
             let res = app_clone
                 .clipboard()
                 .write_text(text)
-                .map(|_| String::new())
                 .map_err(|e| e.to_string());
             let _ = tx.send(res);
         })
@@ -152,10 +151,7 @@ pub async fn write_clipboard_text(app: AppHandle, text: String) -> Result<String
     #[cfg(not(mobile))]
     {
         tokio::task::spawn_blocking(move || {
-            app.clipboard()
-                .write_text(text)
-                .map(|_| String::new())
-                .map_err(|e| e.to_string())
+            app.clipboard().write_text(text).map_err(|e| e.to_string())
         })
         .await
         .map_err(|e| e.to_string())?

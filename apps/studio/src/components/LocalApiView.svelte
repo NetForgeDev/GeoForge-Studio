@@ -219,7 +219,7 @@
     {#if liveStatus.running}
       <div class="mt-4 grid gap-3 border-t border-slate-200/70 pt-4 sm:grid-cols-3 dark:border-slate-800/80">
         <div class="rounded-xl border border-slate-200/70 px-3.5 py-2.5 text-xs dark:border-slate-800">
-          <div class="text-slate-500">Localhost Endpoint</div>
+          <div class="text-slate-500">{t(lang, "localhostEndpoint")}</div>
           <div class="mt-1 flex items-center justify-between gap-2 font-mono font-semibold text-sky-500" dir="ltr">
             <span class="truncate">{liveStatus.base_url}{tokenPrefix}</span>
             <button type="button" onclick={() => copyText(`${liveStatus.base_url}${tokenPrefix}`)} class="shrink-0 text-slate-400 hover:text-sky-400">
@@ -231,7 +231,7 @@
         <div class="rounded-xl border border-slate-200/70 px-3.5 py-2.5 text-xs dark:border-slate-800">
           <div class="flex items-center gap-1.5 text-slate-500">
             <Wifi class="h-3.5 w-3.5" />
-            <span>LAN Network Endpoint</span>
+            <span>{t(lang, "lanEndpoint")}</span>
           </div>
           {#if liveStatus.lan_url}
             <div class="mt-1 flex items-center justify-between gap-2 font-mono font-semibold text-emerald-500" dir="ltr">
@@ -248,7 +248,7 @@
         <div class="rounded-xl border border-slate-200/70 px-3.5 py-2.5 text-xs dark:border-slate-800">
           <div class="flex items-center gap-1.5 text-slate-500">
             <Activity class="h-3.5 w-3.5" />
-            <span>Live Telemetry</span>
+            <span>{t(lang, "liveTelemetry")}</span>
           </div>
           <div class="mt-1 font-mono font-semibold">
             {liveStatus.requests_served} reqs • {formatUptime(liveStatus.uptime_secs)}
@@ -261,11 +261,11 @@
   <!-- Configuration & Snippets -->
   <div class="grid gap-5 lg:grid-cols-12">
     <section class="glass-card min-w-0 p-5 lg:col-span-5 space-y-4">
-      <h3 class="text-sm font-semibold">Server Configuration</h3>
+      <h3 class="text-sm font-semibold">{t(lang, "serverConfigTitle")}</h3>
 
       <div class="grid gap-3 sm:grid-cols-2">
         <div>
-          <label for="lapi-bind" class="mb-1 block text-xs text-slate-500">Bind Interface</label>
+          <label for="lapi-bind" class="mb-1 block text-xs text-slate-500">{t(lang, "bindInterfaceLabel")}</label>
           <select id="lapi-bind" bind:value={draft.bind_host} class="input-base text-xs">
             <option value="127.0.0.1">127.0.0.1 (This PC only)</option>
             <option value="0.0.0.0">0.0.0.0 (All / LAN Network)</option>
@@ -273,13 +273,13 @@
         </div>
 
         <div>
-          <label for="lapi-port" class="mb-1 block text-xs text-slate-500">Port (1024–65535)</label>
+          <label for="lapi-port" class="mb-1 block text-xs text-slate-500">{t(lang, "portRangeLabel")}</label>
           <input id="lapi-port" type="number" min="1024" max="65535" bind:value={draft.port} dir="ltr" class="input-base font-mono text-xs" />
         </div>
       </div>
 
       <div>
-        <label for="lapi-source" class="mb-1 block text-xs text-slate-500">Default Data Source (can also override via ?source=id)</label>
+        <label for="lapi-source" class="mb-1 block text-xs text-slate-500">{t(lang, "defaultSourceLabel")}</label>
         <select id="lapi-source" bind:value={draft.default_source_id} class="input-base text-xs">
           <option value="">Auto (prefer active Offline DB)</option>
           {#each providers as p}
@@ -291,7 +291,7 @@
       <div class="space-y-2.5 rounded-xl border border-slate-200/80 p-3.5 dark:border-slate-800">
         <label class="flex cursor-pointer items-center gap-2 text-xs font-medium">
           <input type="checkbox" bind:checked={draft.require_token} class="h-4 w-4 accent-sky-600" />
-          <span>Require API Token (Path / Query / Header / Bearer)</span>
+          <span>{t(lang, "requireTokenLabel")}</span>
         </label>
 
         {#if draft.require_token}
@@ -315,11 +315,11 @@
       <div class="space-y-2 text-xs">
         <label class="flex cursor-pointer items-center gap-2">
           <input type="checkbox" bind:checked={draft.cors_enabled} class="h-4 w-4 accent-sky-600" />
-          <span>Enable CORS headers (Access-Control-Allow-Origin: *)</span>
+          <span>{t(lang, "enableCorsLabel")}</span>
         </label>
         <label class="flex cursor-pointer items-center gap-2">
           <input type="checkbox" bind:checked={draft.auto_start} class="h-4 w-4 accent-sky-600" />
-          <span>Auto-start Local API Server when GeoForge Studio launches</span>
+          <span>{t(lang, "autoStartLabel")}</span>
         </label>
       </div>
 

@@ -4,7 +4,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
-use geo_updater::{fetch_latest_release, ReleaseAsset};
+use geo_updater::{build_http_client, fetch_latest_release, ReleaseAsset};
 use reqwest::Client;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -103,7 +103,7 @@ pub async fn download_and_apply_update(
         return Ok(asset.browser_download_url.clone());
     }
 
-    let client = build_http_client(proxy)?;
+    let client = build_http_client(600, proxy).map_err(|e| e.to_string())?;
     let expected_sha256 = fetch_expected_sha256(&client, &release.assets, &asset.name).await;
 
     let update_dir = std::env::temp_dir().join("geoforge-studio-update");
@@ -207,17 +207,6 @@ fn emit_progress(
             percent,
         },
     );
-}
-
-fn build_http_client(proxy: Option<&str>) -> Result<Client, String> {
-    let mut builder = Client::builder()
-        .timeout(Duration::from_secs(600))
-        .user_agent(concat!("GeoForge-Studio/", env!("CARGO_PKG_VERSION")));
-    if let Some(p) = proxy.filter(|s| !s.trim().is_empty()) {
-        let prx = reqwest::Proxy::all(p.trim()).map_err(|e| format!("Invalid proxy: {e}"))?;
-        builder = builder.proxy(prx);
-    }
-    builder.build().map_err(|e| e.to_string())
 }
 
 async fn fetch_expected_sha256(

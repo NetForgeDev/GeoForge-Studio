@@ -62,7 +62,6 @@
     theme: "midnight",
     proxy: "",
     proxy_remote_dns: true,
-    doh_url: "https://cloudflare-dns.com/dns-query",
     dns: { ...defaultDns },
     auto_check_updates: true,
     history_limit: 100,
@@ -82,10 +81,9 @@
       theme: normalizeTheme(settings.theme),
       proxy: settings.proxy || "",
       proxy_remote_dns: settings.proxy_remote_dns ?? true,
-      doh_url: settings.doh_url,
       dns: {
         protocol: incomingDns.protocol ?? "doh",
-        server: incomingDns.server ?? settings.doh_url ?? defaultDns.server,
+        server: incomingDns.server ?? defaultDns.server,
         tls_server_name: incomingDns.tls_server_name || "",
         use_proxy: incomingDns.use_proxy ?? true,
         ip_preference: incomingDns.ip_preference ?? "v4_first",
@@ -130,7 +128,6 @@
         history_limit: historyLimit,
         proxy: plain.proxy?.trim() || null,
         custom_my_ip_url: plain.custom_my_ip_url?.trim() || null,
-        doh_url: plain.dns.protocol === "doh" && plain.dns.server ? plain.dns.server.trim() : plain.doh_url,
         dns: {
           ...plain.dns,
           server: plain.dns.server.trim(),
@@ -192,7 +189,7 @@
     </div>
 
     <div>
-      <div class="mb-2 block text-xs font-medium text-slate-500">Color Theme</div>
+      <div class="mb-2 block text-xs font-medium text-slate-500">{t(lang, "colorTheme")}</div>
       <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
         {#each themeOptions as opt}
           {@const selected = draft.theme === opt.id}
@@ -222,7 +219,7 @@
 
     <div class="grid gap-3.5 sm:grid-cols-2">
       <div>
-        <label for="settings-lang" class="mb-1.5 block text-xs font-medium text-slate-500">Language / زبان</label>
+        <label for="settings-lang" class="mb-1.5 block text-xs font-medium text-slate-500">{t(lang, "langLabel")}</label>
         <select id="settings-lang" bind:value={draft.language} onchange={() => persistPartial({ language: draft.language }, true)} class="input-base text-xs">
           <option value="en">English (LTR)</option>
           <option value="fa">فارسی (RTL)</option>
@@ -257,7 +254,7 @@
     </div>
 
     <div>
-      <label for="settings-proxy" class="mb-1 block text-xs text-slate-500">Global Proxy (HTTP / SOCKS5, optional)</label>
+      <label for="settings-proxy" class="mb-1 block text-xs text-slate-500">{t(lang, "globalProxyLabel")}</label>
       <input
         id="settings-proxy"
         type="text"
@@ -301,9 +298,9 @@
           onchange={() => persistPartial({ db_update_mode: draft.db_update_mode }, true)}
           class="input-base text-xs"
         >
-          <option value="notify">Notify Only (Minimal Badge)</option>
-          <option value="auto_update">Auto-Download &amp; Update</option>
-          <option value="off">Off (Manual Only)</option>
+          <option value="notify">{t(lang, "dbUpdateNotifyOnly")}</option>
+          <option value="auto_update">{t(lang, "dbUpdateAuto")}</option>
+          <option value="off">{t(lang, "dbUpdateOff")}</option>
         </select>
       </div>
       <div>
@@ -317,18 +314,18 @@
           onchange={() => persistPartial({ db_update_interval_hours: Number(draft.db_update_interval_hours) }, true)}
           class="input-base text-xs disabled:opacity-50"
         >
-          <option value={0}>Every App Startup</option>
-          <option value={6}>Every 6 Hours</option>
-          <option value={24}>Daily (24 Hours)</option>
-          <option value={72}>Every 3 Days</option>
-          <option value={168}>Weekly (7 Days — GeoForge schedule)</option>
+          <option value={0}>{t(lang, "dbIntervalStartup")}</option>
+          <option value={6}>{t(lang, "dbInterval6h")}</option>
+          <option value={24}>{t(lang, "dbInterval24h")}</option>
+          <option value={72}>{t(lang, "dbInterval72h")}</option>
+          <option value={168}>{t(lang, "dbInterval168h")}</option>
         </select>
       </div>
     </div>
 
     <div>
       <div class="mb-1 flex items-center justify-between text-xs text-slate-500">
-        <span>Managed Databases Directory</span>
+        <span>{t(lang, "managedDbDirLabel")}</span>
         <span class="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-medium text-sky-600 dark:text-sky-300">
           {isPortable ? t(lang, "portableMode") : t(lang, "installedMode")}
         </span>
@@ -360,7 +357,7 @@
           onchange={(e) => applyDnsPreset(e.currentTarget.value)}
           class="input-base w-auto py-1.5 text-xs"
         >
-          <option value="">— Select Preset —</option>
+          <option value="">{t(lang, "selectPreset")}</option>
           {#each dnsPresets as p, i}
             <option value={i}>{p.label}</option>
           {/each}
