@@ -145,16 +145,19 @@ pub async fn download_and_apply_update(
     drop(out_file);
 
     emit_progress(app, AppUpdatePhase::Verifying, downloaded, total_bytes, Some(100.0));
-    if let Some(expected) = expected_sha256 {
-        let actual: String = hasher
-            .finalize()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        if !actual.eq_ignore_ascii_case(&expected) {
-            let _ = fs::remove_file(&download_path);
-            return Err("SHA-256 checksum verification failed; update aborted for safety".into());
-        }
+    let expected = expected_sha256.ok_or_else(|| {
+        let _ = fs::remove_file(&download_path);
+        "SHA256SUMS.txt is missing or does not contain this package; update aborted for safety"
+            .to_string()
+    })?;
+    let actual: String = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    if !actual.eq_ignore_ascii_case(&expected) {
+        let _ = fs::remove_file(&download_path);
+        return Err("SHA-256 checksum verification failed; update aborted for safety".into());
     }
 
     emit_progress(app, AppUpdatePhase::Installing, downloaded, total_bytes, Some(100.0));
@@ -183,7 +186,7 @@ fn emit_progress(
 fn build_http_client(proxy: Option<&str>) -> Result<Client, String> {
     let mut builder = Client::builder()
         .timeout(Duration::from_secs(600))
-        .user_agent("GeoForge-Studio/1.0");
+        .user_agent(concat!("GeoForge-Studio/", env!("CARGO_PKG_VERSION")));
     if let Some(p) = proxy.filter(|s| !s.trim().is_empty()) {
         let prx = reqwest::Proxy::all(p.trim()).map_err(|e| format!("Invalid proxy: {e}"))?;
         builder = builder.proxy(prx);

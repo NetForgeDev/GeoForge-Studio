@@ -48,7 +48,13 @@ impl MmapRanges {
         }
         let count = read_u32_le(&mmap, 8) as usize;
         let entry_size = if is_v6 { 16 } else { 4 };
-        let required = HEADER_LEN + count.saturating_mul(entry_size);
+        let required = count
+            .checked_mul(entry_size)
+            .and_then(|n| HEADER_LEN.checked_add(n))
+            .ok_or_else(|| GeoError::InvalidDatabase {
+                path: path.display().to_string(),
+                reason: "range table size overflow".into(),
+            })?;
         if mmap.len() < required {
             return Err(GeoError::InvalidDatabase {
                 path: path.display().to_string(),
@@ -142,7 +148,13 @@ impl MmapColumn {
                 reason: format!("unsupported column width {width}"),
             });
         }
-        let required = HEADER_LEN + count.saturating_mul(width);
+        let required = count
+            .checked_mul(width)
+            .and_then(|n| HEADER_LEN.checked_add(n))
+            .ok_or_else(|| GeoError::InvalidDatabase {
+                path: path.display().to_string(),
+                reason: "column size overflow".into(),
+            })?;
         if mmap.len() < required {
             return Err(GeoError::InvalidDatabase {
                 path: path.display().to_string(),
@@ -191,8 +203,20 @@ impl MmapReverseIndex {
         }
         let num_ids = read_u32_le(&mmap, 4) as usize;
         let num_spans = read_u32_le(&mmap, 8) as usize;
-        let spans_base = HEADER_LEN + num_ids.saturating_mul(8);
-        let required = spans_base + num_spans.saturating_mul(8);
+        let spans_base = num_ids
+            .checked_mul(8)
+            .and_then(|n| HEADER_LEN.checked_add(n))
+            .ok_or_else(|| GeoError::InvalidDatabase {
+                path: path.display().to_string(),
+                reason: "reverse index directory size overflow".into(),
+            })?;
+        let required = num_spans
+            .checked_mul(8)
+            .and_then(|n| spans_base.checked_add(n))
+            .ok_or_else(|| GeoError::InvalidDatabase {
+                path: path.display().to_string(),
+                reason: "reverse index spans size overflow".into(),
+            })?;
         if mmap.len() < required {
             return Err(GeoError::InvalidDatabase {
                 path: path.display().to_string(),
@@ -215,7 +239,16 @@ impl MmapReverseIndex {
             let span_off = read_u32_le(&self.mmap, dir_off) as usize;
             let span_cnt = read_u32_le(&self.mmap, dir_off + 4) as usize;
             for k in 0..span_cnt {
-                let s_off = self.spans_base + (span_off + k) * 8;
+                let Some(s_off) = span_off
+                    .checked_add(k)
+                    .and_then(|idx| idx.checked_mul(8))
+                    .and_then(|n| self.spans_base.checked_add(n))
+                else {
+                    break;
+                };
+                if s_off + 8 > self.mmap.len() {
+                    break;
+                }
                 let r0 = read_u32_le(&self.mmap, s_off) as usize;
                 let r1 = read_u32_le(&self.mmap, s_off + 4) as usize;
                 if !emit(r0, r1) {
@@ -584,6 +617,9 @@ impl GeoForgeV3Db {
         if as_cidr {
             let mut cidrs = Vec::new();
             index.collect_spans(ids, |r0, r1| {
+                if r0 >= ranges.count || r1 >= ranges.count || r0 > r1 {
+                    return true;
+                }
                 let s = ranges.start_v4(r0);
                 let e = if r1 + 1 < ranges.count {
                     ranges.start_v4(r1 + 1).saturating_sub(1)
@@ -598,6 +634,9 @@ impl GeoForgeV3Db {
         } else {
             let mut out = Vec::new();
             index.collect_spans(ids, |r0, r1| {
+                if r0 >= ranges.count || r1 >= ranges.count || r0 > r1 {
+                    return true;
+                }
                 let s = ranges.start_v4(r0);
                 let e = if r1 + 1 < ranges.count {
                     ranges.start_v4(r1 + 1).saturating_sub(1)
@@ -631,6 +670,9 @@ impl GeoForgeV3Db {
         if as_cidr {
             let mut cidrs = Vec::new();
             index.collect_spans(ids, |r0, r1| {
+                if r0 >= ranges.count || r1 >= ranges.count || r0 > r1 {
+                    return true;
+                }
                 let s = ranges.start_v6(r0);
                 let e = if r1 + 1 < ranges.count {
                     ranges.start_v6(r1 + 1).saturating_sub(1)
@@ -645,6 +687,9 @@ impl GeoForgeV3Db {
         } else {
             let mut out = Vec::new();
             index.collect_spans(ids, |r0, r1| {
+                if r0 >= ranges.count || r1 >= ranges.count || r0 > r1 {
+                    return true;
+                }
                 let s = ranges.start_v6(r0);
                 let e = if r1 + 1 < ranges.count {
                     ranges.start_v6(r1 + 1).saturating_sub(1)

@@ -121,10 +121,12 @@ impl Ip2LocationDb {
 
         if let Some(col_off) = self.field_offset(row_off, COUNTRY_POS[self.db_type], is_v6) {
             let ptr = read_u32_le(&self.mmap, col_off) as usize;
-            rec.country_code = self.read_str(ptr);
-            rec.country = self.read_str(ptr.saturating_add(3));
-            if let Some(ref iso) = rec.country_code {
-                rec.flag = Some(iso_to_flag(iso));
+            if let Some(iso) = self.read_str(ptr) {
+                if iso.len() == 2 {
+                    rec.country = self.read_str(ptr.saturating_add(3));
+                }
+                rec.flag = Some(iso_to_flag(&iso));
+                rec.country_code = Some(iso);
             }
         }
         if let Some(col_off) = self.field_offset(row_off, REGION_POS[self.db_type], is_v6) {

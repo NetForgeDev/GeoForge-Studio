@@ -73,21 +73,19 @@ pub async fn lookup_multi(
         return Err("No active database or API provider selected".into());
     }
 
-    let resolved_for_offline =
-        if !offline_targets.is_empty() && normalize_ip(&clean_target).is_none() {
-            let resolver =
-                DnsResolver::new(dns_cfg, proxy.as_deref()).map_err(|e| e.to_string())?;
-            match resolver.resolve_to_ip(&clean_target).await {
-                Ok(ip) => Ok(ip.to_string()),
-                Err(e) => Err(e.to_string()),
-            }
-        } else {
-            Ok(clean_target.clone())
-        };
+    let resolved_target = if normalize_ip(&clean_target).is_none() {
+        let resolver = DnsResolver::new(dns_cfg, proxy.as_deref()).map_err(|e| e.to_string())?;
+        match resolver.resolve_to_ip(&clean_target).await {
+            Ok(ip) => Ok(ip.to_string()),
+            Err(e) => Err(e.to_string()),
+        }
+    } else {
+        Ok(clean_target.clone())
+    };
 
     let offline_futs = offline_targets.into_iter().map(|(id, db)| {
         let q_display = clean_target.clone();
-        let q_ip = resolved_for_offline.clone();
+        let q_ip = resolved_target.clone();
         async move {
             match q_ip {
                 Ok(ip_str) => match db.lookup(&ip_str).await {
@@ -103,11 +101,18 @@ pub async fn lookup_multi(
     });
 
     let api_futs = api_targets.into_iter().map(|(id, api)| {
-        let q = clean_target.clone();
+        let q_display = clean_target.clone();
+        let q_lookup = resolved_target
+            .as_ref()
+            .cloned()
+            .unwrap_or_else(|_| clean_target.clone());
         async move {
-            match api.lookup(&q).await {
-                Ok(rec) => rec,
-                Err(e) => GeoRecord::failure(id, None, q, None, e.to_string()),
+            match api.lookup(&q_lookup).await {
+                Ok(mut rec) => {
+                    rec.query = q_display;
+                    rec
+                }
+                Err(e) => GeoRecord::failure(id, None, q_display, None, e.to_string()),
             }
         }
     });
@@ -147,16 +152,46 @@ pub async fn lookup_batch(
     }
 
     if let Some(api) = api_opt {
-        let normalized: Vec<String> = clean
+        let mut dns_cache = std::collections::HashMap::<String, String>::new();
+        let cleaned: Vec<String> = clean
             .iter()
             .map(|q| clean_single_query(q).unwrap_or_else(|| q.clone()))
             .collect();
-        let res = api.lookup_batch(&normalized).await;
+        let need_dns = cleaned.iter().any(|t| normalize_ip(t).is_none());
+        let resolver = if need_dns {
+            DnsResolver::new(dns_cfg, proxy.as_deref()).ok()
+        } else {
+            None
+        };
+
+        let mut resolved = Vec::with_capacity(cleaned.len());
+        for target in cleaned {
+            if normalize_ip(&target).is_some() {
+                resolved.push(target);
+            } else if let Some(cached) = dns_cache.get(&target) {
+                resolved.push(cached.clone());
+            } else if let Some(ref res) = resolver {
+                let mapped = res
+                    .resolve_to_ip(&target)
+                    .await
+                    .map(|ip| ip.to_string())
+                    .unwrap_or_else(|_| target.clone());
+                dns_cache.insert(target, mapped.clone());
+                resolved.push(mapped);
+            } else {
+                resolved.push(target);
+            }
+        }
+
+        let res = api.lookup_batch(&resolved).await;
         let out = clean
             .into_iter()
             .zip(res)
             .map(|(q, r)| match r {
-                Ok(rec) => rec,
+                Ok(mut rec) => {
+                    rec.query = q;
+                    rec
+                }
                 Err(e) => GeoRecord::failure(&source_id, None, q, None, e.to_string()),
             })
             .collect();

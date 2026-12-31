@@ -119,7 +119,7 @@ async fn try_http_echo_all(
 async fn try_http_echo(url: &str, proxy: Option<&str>) -> Option<IpAddr> {
     let mut builder = Client::builder()
         .timeout(Duration::from_secs(3))
-        .user_agent("GeoForge-Studio/1.2");
+        .user_agent(concat!("GeoForge-Studio/", env!("CARGO_PKG_VERSION")));
     if let Some(p) = proxy.filter(|s| !s.trim().is_empty()) {
         builder = builder.proxy(reqwest::Proxy::all(p.trim()).ok()?);
     } else {
@@ -243,11 +243,38 @@ async fn query_upnp_control_url(desc_url: &str, service_type: &str) -> Option<Ip
 }
 
 fn extract_xml_tag(xml: &str, tag: &str) -> Option<String> {
-    let open = format!("<{tag}>");
-    let close = format!("</{tag}>");
-    let start = xml.find(&open)? + open.len();
-    let end = xml[start..].find(&close)? + start;
-    Some(xml[start..end].trim().to_string())
+    let mut pos = 0usize;
+    while let Some(rel_lt) = xml[pos..].find('<') {
+        let tag_start = pos + rel_lt + 1;
+        let Some(rel_gt) = xml[tag_start..].find('>') else {
+            break;
+        };
+        let tag_end = tag_start + rel_gt;
+        let raw_open = xml[tag_start..tag_end].trim();
+        let is_close_or_self =
+            raw_open.starts_with('/') || raw_open.starts_with('?') || raw_open.ends_with('/');
+        if !is_close_or_self {
+            let name = raw_open.split_whitespace().next().unwrap_or("");
+            let local = name.rsplit(':').next().unwrap_or(name);
+            if local.eq_ignore_ascii_case(tag) {
+                let content_start = tag_end + 1;
+                let mut search = content_start;
+                while let Some(c_rel) = xml[search..].find("</") {
+                    let c_start = search + c_rel + 2;
+                    let c_gt = xml[c_start..].find('>')?;
+                    let c_name = xml[c_start..c_start + c_gt].trim();
+                    let c_local = c_name.rsplit(':').next().unwrap_or(c_name);
+                    if c_local.eq_ignore_ascii_case(tag) {
+                        return Some(xml[content_start..search + c_rel].trim().to_string());
+                    }
+                    search = c_start + c_gt + 1;
+                }
+                return None;
+            }
+        }
+        pos = tag_end + 1;
+    }
+    None
 }
 
 fn url_origin(url: &str) -> Option<String> {
@@ -258,14 +285,11 @@ fn url_origin(url: &str) -> Option<String> {
 
 /// Sends a minimal 20-byte RFC 5389 STUN Binding Request and parses XOR-MAPPED-ADDRESS / MAPPED-ADDRESS.
 async fn try_stun(server: &str) -> Option<IpAddr> {
-    let target = timeout(Duration::from_secs(2), lookup_host(server))
+    let addrs: Vec<std::net::SocketAddr> = timeout(Duration::from_secs(2), lookup_host(server))
         .await
         .ok()?
         .ok()?
-        .next()?;
-    let bind_addr = if target.is_ipv6() { "[::]:0" } else { "0.0.0.0:0" };
-    let sock = UdpSocket::bind(bind_addr).await.ok()?;
-    sock.connect(target).await.ok()?;
+        .collect();
 
     let tx_id: [u8; 12] = [0x47, 0x46, 0x53, 0x54, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08];
     let mut pkt = [0u8; 20];
@@ -273,10 +297,27 @@ async fn try_stun(server: &str) -> Option<IpAddr> {
     pkt[4..8].copy_from_slice(&STUN_MAGIC_COOKIE.to_be_bytes());
     pkt[8..20].copy_from_slice(&tx_id);
 
-    timeout(Duration::from_secs(2), sock.send(&pkt)).await.ok()?.ok()?;
-    let mut buf = [0u8; 512];
-    let n = timeout(Duration::from_secs(2), sock.recv(&mut buf)).await.ok()?.ok()?;
-    parse_stun_response(&buf[..n], &tx_id).filter(|&a| is_routable_public_ip(a))
+    for target in addrs {
+        let bind_addr = if target.is_ipv6() { "[::]:0" } else { "0.0.0.0:0" };
+        let Ok(sock) = UdpSocket::bind(bind_addr).await else {
+            continue;
+        };
+        if sock.connect(target).await.is_err() {
+            continue;
+        }
+        if !matches!(timeout(Duration::from_secs(2), sock.send(&pkt)).await, Ok(Ok(_))) {
+            continue;
+        }
+        let mut buf = [0u8; 512];
+        let Ok(Ok(n)) = timeout(Duration::from_secs(2), sock.recv(&mut buf)).await else {
+            continue;
+        };
+        if let Some(ip) = parse_stun_response(&buf[..n], &tx_id).filter(|&a| is_routable_public_ip(a))
+        {
+            return Some(ip);
+        }
+    }
+    None
 }
 
 pub fn parse_stun_response(pkt: &[u8], expected_tx: &[u8; 12]) -> Option<IpAddr> {

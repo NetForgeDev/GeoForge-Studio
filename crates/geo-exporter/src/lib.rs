@@ -1,4 +1,5 @@
-use geo_core::{GeoRecord, ReverseOutput, ReverseResult};
+use std::net::{Ipv4Addr, Ipv6Addr};
+use geo_core::{summarize_v4_range, summarize_v6_range, GeoRecord, ReverseOutput, ReverseResult};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -16,15 +17,18 @@ pub enum FirewallExportFormat {
 
 /// Exports reverse lookup results into plain lists, JSON/CSV, or ready-to-paste firewall rules.
 pub fn export_reverse(result: &ReverseResult, format: &FirewallExportFormat) -> String {
-    let v4 = flatten_output(&result.ipv4);
-    let v6 = flatten_output(&result.ipv6);
-
     match format {
-        FirewallExportFormat::PlainList => v4.into_iter().chain(v6).collect::<Vec<_>>().join("\n"),
+        FirewallExportFormat::PlainList => flatten_output(&result.ipv4)
+            .into_iter()
+            .chain(flatten_output(&result.ipv6))
+            .collect::<Vec<_>>()
+            .join("\n"),
         FirewallExportFormat::Json => {
             serde_json::to_string_pretty(result).unwrap_or_else(|_| "{}".into())
         }
         FirewallExportFormat::Csv => {
+            let v4 = flatten_output(&result.ipv4);
+            let v6 = flatten_output(&result.ipv6);
             let mut out = String::from("version,entry\n");
             for item in &v4 {
                 out.push_str(&format!("IPv4,{item}\n"));
@@ -35,32 +39,38 @@ pub fn export_reverse(result: &ReverseResult, format: &FirewallExportFormat) -> 
             out
         }
         FirewallExportFormat::MikroTik { list_name } => {
+            let safe_list = sanitize_token(list_name, "geoforge_list");
+            let v4 = flatten_output(&result.ipv4);
+            let v6 = flatten_cidrs(&result.ipv6, true);
             let mut out = String::new();
             if !v4.is_empty() {
                 out.push_str("/ip firewall address-list\n");
                 for item in &v4 {
-                    out.push_str(&format!("add list=\"{list_name}\" address={item}\n"));
+                    out.push_str(&format!("add list=\"{safe_list}\" address={item}\n"));
                 }
             }
             if !v6.is_empty() {
                 out.push_str("/ipv6 firewall address-list\n");
                 for item in &v6 {
-                    out.push_str(&format!("add list=\"{list_name}\" address={item}\n"));
+                    out.push_str(&format!("add list=\"{safe_list}\" address={item}\n"));
                 }
             }
             out
         }
         FirewallExportFormat::Nginx { action } => {
-            let act = if action.trim().is_empty() { "allow" } else { action.trim() };
-            v4.into_iter()
-                .chain(v6)
+            let act = sanitize_token(action, "allow");
+            flatten_cidrs(&result.ipv4, false)
+                .into_iter()
+                .chain(flatten_cidrs(&result.ipv6, true))
                 .map(|item| format!("{act} {item};"))
                 .collect::<Vec<_>>()
                 .join("\n")
         }
         FirewallExportFormat::Iptables { chain, target } => {
-            let ch = if chain.trim().is_empty() { "INPUT" } else { chain.trim() };
-            let tg = if target.trim().is_empty() { "ACCEPT" } else { target.trim() };
+            let ch = sanitize_token(chain, "INPUT");
+            let tg = sanitize_token(target, "ACCEPT");
+            let v4 = flatten_cidrs(&result.ipv4, false);
+            let v6 = flatten_cidrs(&result.ipv6, true);
             let mut lines = Vec::with_capacity(v4.len() + v6.len());
             for item in &v4 {
                 lines.push(format!("iptables -A {ch} -s {item} -j {tg}"));
@@ -71,23 +81,30 @@ pub fn export_reverse(result: &ReverseResult, format: &FirewallExportFormat) -> 
             lines.join("\n")
         }
         FirewallExportFormat::Nftables { table, set_name } => {
+            let safe_table = sanitize_token(table, "inet filter");
+            let safe_set = sanitize_token(set_name, "geoforge");
+            let v4 = flatten_cidrs(&result.ipv4, false);
+            let v6 = flatten_cidrs(&result.ipv6, true);
             let mut out = String::new();
             if !v4.is_empty() {
                 out.push_str(&format!(
-                    "add element {table} {set_name}_v4 {{ {} }}\n",
+                    "add element {safe_table} {safe_set}_v4 {{ {} }}\n",
                     v4.join(", ")
                 ));
             }
             if !v6.is_empty() {
                 out.push_str(&format!(
-                    "add element {table} {set_name}_v6 {{ {} }}\n",
+                    "add element {safe_table} {safe_set}_v6 {{ {} }}\n",
                     v6.join(", ")
                 ));
             }
             out
         }
         FirewallExportFormat::SingBox => {
-            let cidrs: Vec<String> = v4.into_iter().chain(v6).collect();
+            let cidrs: Vec<String> = flatten_cidrs(&result.ipv4, false)
+                .into_iter()
+                .chain(flatten_cidrs(&result.ipv6, true))
+                .collect();
             let doc = serde_json::json!({
                 "version": 2,
                 "rules": [{ "ip_cidr": cidrs }]
@@ -135,8 +152,44 @@ fn flatten_output(output: &ReverseOutput) -> Vec<String> {
     }
 }
 
+fn flatten_cidrs(output: &ReverseOutput, is_v6: bool) -> Vec<String> {
+    const PER_RANGE_CAP: usize = 1024;
+    match output {
+        ReverseOutput::Cidrs(v) => v.clone(),
+        ReverseOutput::Ranges(ranges) => {
+            let mut out = Vec::with_capacity(ranges.len());
+            for r in ranges {
+                if is_v6 {
+                    if let (Ok(s), Ok(e)) = (r.start.parse::<Ipv6Addr>(), r.end.parse::<Ipv6Addr>())
+                    {
+                        out.extend(summarize_v6_range(u128::from(s), u128::from(e), PER_RANGE_CAP));
+                    }
+                } else if let (Ok(s), Ok(e)) =
+                    (r.start.parse::<Ipv4Addr>(), r.end.parse::<Ipv4Addr>())
+                {
+                    out.extend(summarize_v4_range(u32::from(s), u32::from(e), PER_RANGE_CAP));
+                }
+            }
+            out
+        }
+    }
+}
+
+fn sanitize_token(raw: &str, fallback: &str) -> String {
+    let clean: String = raw
+        .chars()
+        .filter(|c| !matches!(c, '"' | '\'' | '\r' | '\n' | ';' | '{' | '}' | '\0'))
+        .collect();
+    let trimmed = clean.trim();
+    if trimmed.is_empty() {
+        fallback.to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
 fn csv_escape(s: &str) -> String {
-    if s.contains(',') || s.contains('"') || s.contains('\n') {
+    if s.contains(',') || s.contains('"') || s.contains('\n') || s.contains('\r') {
         format!("\"{}\"", s.replace('"', "\"\""))
     } else {
         s.to_string()

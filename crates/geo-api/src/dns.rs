@@ -1,5 +1,5 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use geo_core::{normalize_ip, GeoError};
@@ -101,7 +101,7 @@ impl DnsResolver {
         let http_client = if config.protocol == DnsProtocol::Doh {
             let mut builder = Client::builder()
                 .timeout(Duration::from_millis(config.timeout_ms.max(500)))
-                .user_agent("GeoForge-Studio/1.0");
+                .user_agent(concat!("GeoForge-Studio/", env!("CARGO_PKG_VERSION")));
             if config.use_proxy {
                 if let Some(p) = global_proxy.filter(|s| !s.trim().is_empty()) {
                     let prx = reqwest::Proxy::all(p.trim())
@@ -190,7 +190,8 @@ impl DnsResolver {
         let bind_addr = if target.is_ipv6() { "[::]:0" } else { "0.0.0.0:0" };
 
         let dur = Duration::from_millis(self.config.timeout_ms.max(500));
-        let pkt = build_dns_query(host, qtype, next_tx_id())?;
+        let tx_id = next_tx_id();
+        let pkt = build_dns_query(host, qtype, tx_id)?;
         let socket = UdpSocket::bind(bind_addr).await?;
         socket.connect(target).await?;
 
@@ -203,14 +204,15 @@ impl DnsResolver {
             .await
             .map_err(|_| GeoError::Provider("UDP DNS receive timed out".into()))??;
 
-        parse_dns_response(&buf[..n], qtype)
+        parse_dns_response_checked(&buf[..n], qtype, Some(tx_id))
     }
 
     async fn query_tcp(&self, host: &str, qtype: u16) -> Result<Vec<IpAddr>, GeoError> {
         let (srv_host, port) = parse_host_port(&self.config.server, 53)?;
         let target = resolve_server_addr(&srv_host, port).await?;
         let dur = Duration::from_millis(self.config.timeout_ms.max(500));
-        let pkt = build_dns_query(host, qtype, next_tx_id())?;
+        let tx_id = next_tx_id();
+        let pkt = build_dns_query(host, qtype, tx_id)?;
 
         let mut stream = timeout(dur, TcpStream::connect(target))
             .await
@@ -219,26 +221,17 @@ impl DnsResolver {
         let resp = timeout(dur, exchange_framed_dns(&mut stream, &pkt))
             .await
             .map_err(|_| GeoError::Provider("TCP DNS exchange timed out".into()))??;
-        parse_dns_response(&resp, qtype)
+        parse_dns_response_checked(&resp, qtype, Some(tx_id))
     }
 
     async fn query_dot(&self, host: &str, qtype: u16) -> Result<Vec<IpAddr>, GeoError> {
         let (srv_host, port) = parse_host_port(&self.config.server, 853)?;
         let target = resolve_server_addr(&srv_host, port).await?;
         let dur = Duration::from_millis(self.config.timeout_ms.max(500));
-        let pkt = build_dns_query(host, qtype, next_tx_id())?;
+        let tx_id = next_tx_id();
+        let pkt = build_dns_query(host, qtype, tx_id)?;
 
-        let mut root_store = rustls::RootCertStore::empty();
-        root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        // Intentionally use ring to avoid CMake/NASM build friction on Windows MSVC & Android NDK.
-        #[allow(deprecated)]
-        let crypto = Arc::new(rustls::crypto::ring::default_provider());
-        let tls_cfg = rustls::ClientConfig::builder_with_provider(crypto)
-        .with_safe_default_protocol_versions()
-        .map_err(|e| GeoError::Provider(e.to_string()))?
-        .with_root_certificates(root_store)
-        .with_no_client_auth();
-
+        let tls_cfg = cached_dot_tls_config()?;
         let sni = self
             .config
             .tls_server_name
@@ -252,7 +245,7 @@ impl DnsResolver {
             .await
             .map_err(|_| GeoError::Provider("DoT TCP connect timed out".into()))??;
 
-        let connector = TlsConnector::from(Arc::new(tls_cfg));
+        let connector = TlsConnector::from(tls_cfg);
         let mut tls_stream = timeout(dur, connector.connect(server_name, tcp))
             .await
             .map_err(|_| GeoError::Provider("DoT TLS handshake timed out".into()))?
@@ -261,7 +254,7 @@ impl DnsResolver {
         let resp = timeout(dur, exchange_framed_dns(&mut tls_stream, &pkt))
             .await
             .map_err(|_| GeoError::Provider("DoT DNS exchange timed out".into()))??;
-        parse_dns_response(&resp, qtype)
+        parse_dns_response_checked(&resp, qtype, Some(tx_id))
     }
 
     async fn query_doh(&self, host: &str, qtype: u16) -> Result<Vec<IpAddr>, GeoError> {
@@ -276,7 +269,7 @@ impl DnsResolver {
         };
 
         // Use JSON API for Google-style `/resolve` endpoints; standard RFC 8484 wire format elsewhere.
-        if endpoint.ends_with("/resolve") {
+        if is_doh_json_endpoint(endpoint) {
             let rr = if qtype == QTYPE_AAAA { "AAAA" } else { "A" };
             let resp = client
                 .get(endpoint)
@@ -323,7 +316,7 @@ impl DnsResolver {
             .bytes()
             .await
             .map_err(|e| GeoError::Provider(format!("DoH read failed: {e}")))?;
-        parse_dns_response(&bytes, qtype)
+        parse_dns_response_checked(&bytes, qtype, Some(0))
     }
 }
 
@@ -342,6 +335,30 @@ where
     let mut resp = vec![0u8; resp_len];
     stream.read_exact(&mut resp).await?;
     Ok(resp)
+}
+
+fn cached_dot_tls_config() -> Result<Arc<rustls::ClientConfig>, GeoError> {
+    static CONFIG: OnceLock<Result<Arc<rustls::ClientConfig>, String>> = OnceLock::new();
+    CONFIG
+        .get_or_init(|| {
+            let mut root_store = rustls::RootCertStore::empty();
+            root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+            // Intentionally use ring to avoid CMake/NASM build friction on Windows MSVC & Android NDK.
+            #[allow(deprecated)]
+            let crypto = Arc::new(rustls::crypto::ring::default_provider());
+            rustls::ClientConfig::builder_with_provider(crypto)
+                .with_safe_default_protocol_versions()
+                .map_err(|e| e.to_string())
+                .map(|b| Arc::new(b.with_root_certificates(root_store).with_no_client_auth()))
+        })
+        .clone()
+        .map_err(GeoError::Provider)
+}
+
+fn is_doh_json_endpoint(endpoint: &str) -> bool {
+    let no_frag = endpoint.split('#').next().unwrap_or(endpoint);
+    let no_query = no_frag.split('?').next().unwrap_or(no_frag);
+    no_query.trim_end_matches('/').ends_with("/resolve")
 }
 
 async fn resolve_server_addr(host: &str, port: u16) -> Result<SocketAddr, GeoError> {
@@ -429,8 +446,25 @@ pub fn build_dns_query(host: &str, qtype: u16, tx_id: u16) -> Result<Vec<u8>, Ge
 
 /// Parses A / AAAA answer records from an RFC 1035 DNS response packet.
 pub fn parse_dns_response(pkt: &[u8], expected_qtype: u16) -> Result<Vec<IpAddr>, GeoError> {
+    parse_dns_response_checked(pkt, expected_qtype, None)
+}
+
+/// Parses A / AAAA records while optionally verifying the DNS transaction ID.
+pub fn parse_dns_response_checked(
+    pkt: &[u8],
+    expected_qtype: u16,
+    expected_tx_id: Option<u16>,
+) -> Result<Vec<IpAddr>, GeoError> {
     if pkt.len() < 12 {
         return Err(GeoError::Provider("truncated DNS response header".into()));
+    }
+    if let Some(tx) = expected_tx_id {
+        let got_tx = u16::from_be_bytes([pkt[0], pkt[1]]);
+        if got_tx != tx {
+            return Err(GeoError::Provider(format!(
+                "DNS transaction ID mismatch (expected {tx:#06x}, got {got_tx:#06x})"
+            )));
+        }
     }
     let rcode = pkt[3] & 0x0F;
     if rcode != 0 {
@@ -507,6 +541,9 @@ pub fn extract_hostname(input: &str) -> Option<String> {
     if let Some((_, rest)) = s.split_once("://") {
         s = rest;
     }
+    if let Some((host, _)) = s.split_once('#') {
+        s = host;
+    }
     if let Some((host, _)) = s.split_once('/') {
         s = host;
     }
@@ -555,8 +592,9 @@ mod tests {
             93, 184, 216, 34,
         ]);
 
-        let ips = parse_dns_response(&resp, QTYPE_A).unwrap();
+        let ips = parse_dns_response_checked(&resp, QTYPE_A, Some(0x1234)).unwrap();
         assert_eq!(ips, vec![IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34))]);
+        assert!(parse_dns_response_checked(&resp, QTYPE_A, Some(0x9999)).is_err());
     }
 
     #[test]
@@ -565,6 +603,12 @@ mod tests {
             extract_hostname("https://GitHub.com:443/NetForgeDev/GeoForge?tab=1"),
             Some("github.com".into())
         );
+        assert_eq!(
+            extract_hostname("https://example.com#section@ignored"),
+            Some("example.com".into())
+        );
+        assert!(is_doh_json_endpoint("https://dns.google/resolve/?ct=json"));
+        assert!(!is_doh_json_endpoint("https://cloudflare-dns.com/dns-query"));
         assert_eq!(parse_host_port("tls://1.1.1.1", 853).unwrap(), ("1.1.1.1".into(), 853));
         assert_eq!(
             parse_host_port("[2606:4700:4700::1111]:853", 853).unwrap(),

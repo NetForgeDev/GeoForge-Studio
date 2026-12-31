@@ -73,6 +73,7 @@ struct CsvPayload {
 struct V4Entry {
     start: u32,
     end: u32,
+    max_end: u32,
     data: CsvPayload,
 }
 
@@ -80,6 +81,7 @@ struct V4Entry {
 struct V6Entry {
     start: u128,
     end: u128,
+    max_end: u128,
     data: CsvPayload,
 }
 
@@ -161,8 +163,19 @@ impl CsvDb {
             });
         }
 
-        v4.sort_unstable_by_key(|e| e.start);
-        v6.sort_unstable_by_key(|e| e.start);
+        v4.sort_unstable_by_key(|e| (e.start, std::cmp::Reverse(e.end)));
+        let mut running_v4 = 0u32;
+        for e in &mut v4 {
+            running_v4 = running_v4.max(e.end);
+            e.max_end = running_v4;
+        }
+
+        v6.sort_unstable_by_key(|e| (e.start, std::cmp::Reverse(e.end)));
+        let mut running_v6 = 0u128;
+        for e in &mut v6 {
+            running_v6 = running_v6.max(e.end);
+            e.max_end = running_v6;
+        }
 
         Ok(Self {
             id: id.into(),
@@ -180,22 +193,42 @@ impl CsvDb {
         let (ip_type, data) = match addr {
             IpAddr::V4(v4) => {
                 let target = u32::from(v4);
-                let idx = self.v4.partition_point(|e| e.start <= target);
-                let entry = idx
-                    .checked_sub(1)
-                    .and_then(|i| self.v4.get(i))
-                    .filter(|e| target <= e.end)
-                    .ok_or_else(|| GeoError::NotFound(addr.to_string()))?;
+                let mut i = self.v4.partition_point(|e| e.start <= target);
+                let mut best: Option<&V4Entry> = None;
+                while i > 0 {
+                    i -= 1;
+                    let e = &self.v4[i];
+                    if e.max_end < target {
+                        break;
+                    }
+                    if target <= e.end {
+                        let width = e.end - e.start;
+                        if best.map(|b| width < (b.end - b.start)).unwrap_or(true) {
+                            best = Some(e);
+                        }
+                    }
+                }
+                let entry = best.ok_or_else(|| GeoError::NotFound(addr.to_string()))?;
                 (IpType::IPv4, &entry.data)
             }
             IpAddr::V6(v6) => {
                 let target = u128::from(v6);
-                let idx = self.v6.partition_point(|e| e.start <= target);
-                let entry = idx
-                    .checked_sub(1)
-                    .and_then(|i| self.v6.get(i))
-                    .filter(|e| target <= e.end)
-                    .ok_or_else(|| GeoError::NotFound(addr.to_string()))?;
+                let mut i = self.v6.partition_point(|e| e.start <= target);
+                let mut best: Option<&V6Entry> = None;
+                while i > 0 {
+                    i -= 1;
+                    let e = &self.v6[i];
+                    if e.max_end < target {
+                        break;
+                    }
+                    if target <= e.end {
+                        let width = e.end - e.start;
+                        if best.map(|b| width < (b.end - b.start)).unwrap_or(true) {
+                            best = Some(e);
+                        }
+                    }
+                }
+                let entry = best.ok_or_else(|| GeoError::NotFound(addr.to_string()))?;
                 (IpType::IPv6, &entry.data)
             }
         };
@@ -224,11 +257,22 @@ impl GeoProvider for CsvDb {
     }
 
     fn metadata(&self) -> ProviderMeta {
-        let sample = self
+        let (mut has_country, mut has_asn, mut has_state, mut has_city) =
+            (false, false, false, false);
+        for d in self
             .v4
-            .first()
+            .iter()
             .map(|e| &e.data)
-            .or_else(|| self.v6.first().map(|e| &e.data));
+            .chain(self.v6.iter().map(|e| &e.data))
+        {
+            has_country |= d.country_code.is_some() || d.country.is_some();
+            has_asn |= d.asn.is_some() || d.isp.is_some();
+            has_state |= d.region.is_some();
+            has_city |= d.city.is_some();
+            if has_country && has_asn && has_state && has_city {
+                break;
+            }
+        }
         ProviderMeta {
             id: self.id.clone(),
             name: self.name.clone(),
@@ -236,10 +280,10 @@ impl GeoProvider for CsvDb {
             capabilities: ProviderCapabilities {
                 ipv4: !self.v4.is_empty(),
                 ipv6: !self.v6.is_empty(),
-                country: sample.map(|s| s.country_code.is_some() || s.country.is_some()).unwrap_or(false),
-                asn: sample.map(|s| s.asn.is_some() || s.isp.is_some()).unwrap_or(false),
-                state: sample.map(|s| s.region.is_some()).unwrap_or(false),
-                city: sample.map(|s| s.city.is_some()).unwrap_or(false),
+                country: has_country,
+                asn: has_asn,
+                state: has_state,
+                city: has_city,
                 reverse: true,
                 batch: true,
             },
@@ -383,8 +427,22 @@ fn payload_matches(p: &CsvPayload, field: ReverseField, q: &str) -> bool {
 fn looks_like_header(cols: &[String]) -> bool {
     cols.first()
         .map(|c| {
-            let l = c.to_ascii_lowercase();
-            l.contains("ip") || l.contains("cidr") || l.contains("network") || l.contains("start")
+            let l = c.trim().to_ascii_lowercase();
+            matches!(
+                l.as_str(),
+                "ip" | "cidr"
+                    | "network"
+                    | "subnet"
+                    | "ip_cidr"
+                    | "start"
+                    | "start_ip"
+                    | "ip_from"
+                    | "ip_start"
+                    | "from"
+            ) || l.contains("ip")
+                || l.contains("cidr")
+                || l.contains("network")
+                || l.contains("start")
         })
         .unwrap_or(false)
 }
@@ -466,9 +524,9 @@ fn parse_row(cols: &[String], cfg: &CsvSchema, v4: &mut Vec<V4Entry>, v6: &mut V
     if let Some(ci) = cfg.cidr_col {
         if let Some(raw) = cols.get(ci) {
             if let Some((s, e)) = parse_cidr_v4(raw) {
-                v4.push(V4Entry { start: s, end: e, data });
+                v4.push(V4Entry { start: s, end: e, max_end: 0, data });
             } else if let Some((s, e)) = parse_cidr_v6(raw) {
-                v6.push(V6Entry { start: s, end: e, data });
+                v6.push(V6Entry { start: s, end: e, max_end: 0, data });
             }
         }
         return;
@@ -483,12 +541,12 @@ fn parse_row(cols: &[String], cfg: &CsvSchema, v4: &mut Vec<V4Entry>, v6: &mut V
 
     if let (Some(s), Some(e)) = (parse_v4_or_int(s_raw), parse_v4_or_int(e_raw)) {
         if s <= e {
-            v4.push(V4Entry { start: s, end: e, data });
+            v4.push(V4Entry { start: s, end: e, max_end: 0, data });
         }
     } else if let (Ok(s), Ok(e)) = (s_raw.parse::<Ipv6Addr>(), e_raw.parse::<Ipv6Addr>()) {
         let (su, eu) = (u128::from(s), u128::from(e));
         if su <= eu {
-            v6.push(V6Entry { start: su, end: eu, data });
+            v6.push(V6Entry { start: su, end: eu, max_end: 0, data });
         }
     }
 }
@@ -594,6 +652,19 @@ mod tests {
             })
             .unwrap();
         assert_eq!(rev.ipv4, ReverseOutput::Cidrs(vec!["5.200.0.0/16".into()]));
+
+        // Overlapping CIDR picks the most specific range and still matches the outer range
+        let p_ov = dir.path().join("overlap.csv");
+        std::fs::write(
+            &p_ov,
+            "cidr,country_code\n\
+             1.0.0.0/8,US\n\
+             1.1.1.0/24,AU\n",
+        )
+        .unwrap();
+        let db_ov = CsvDb::open("csv-ov", "Overlap", &p_ov, None).unwrap();
+        assert_eq!(db_ov.lookup("1.1.1.5").await.unwrap().country_code.as_deref(), Some("AU"));
+        assert_eq!(db_ov.lookup("1.2.3.4").await.unwrap().country_code.as_deref(), Some("US"));
 
         // Headerless sapics-style range CSV
         let p2 = dir.path().join("sapics.csv");

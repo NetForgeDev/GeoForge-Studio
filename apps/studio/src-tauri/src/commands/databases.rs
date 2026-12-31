@@ -48,7 +48,6 @@ pub async fn add_offline_db(
         );
     }
 
-    let id = slugify_id(&name, "db");
     let src_path = Path::new(&clean_path);
     let is_zip = src_path
         .extension()
@@ -56,23 +55,110 @@ pub async fn add_offline_db(
         .map(|e| e.eq_ignore_ascii_case("zip"))
         .unwrap_or(false);
 
+    let display_name = name.trim();
+    let slug_source = if is_zip {
+        Path::new(display_name)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or(display_name)
+    } else {
+        display_name
+    };
+    let base_id = slugify_id(slug_source, "db");
+
+    let (id, databases_dir) = {
+        let guard = state.inner.read().await;
+        let mut candidate = base_id.clone();
+        let mut suffix = 2u32;
+        while guard
+            .config
+            .offline_dbs
+            .iter()
+            .any(|d| d.id == candidate && d.path != clean_path)
+        {
+            candidate = format!("{base_id}-{suffix}");
+            suffix += 1;
+        }
+        (candidate, guard.databases_dir())
+    };
+
     let effective_path: PathBuf = if is_zip {
-        let dest_dir = {
-            let mut guard = state.inner.write().await;
-            guard.offline_dbs.remove(&id);
-            guard.databases_dir().join(&id)
-        };
+        let dest_dir = databases_dir.join(&id);
+        let staging_dir = databases_dir.join(format!(".{id}.import-tmp"));
+        let zip_path = src_path.to_path_buf();
+        let staging_clone = staging_dir.clone();
+
+        let extracted_target = tokio::task::spawn_blocking(move || -> Result<PathBuf, String> {
+            if staging_clone.exists() {
+                let _ = std::fs::remove_dir_all(&staging_clone);
+            }
+            std::fs::create_dir_all(&staging_clone).map_err(|e| e.to_string())?;
+            if let Err(err) = extract_zip_filtered(&zip_path, &staging_clone, |_| true) {
+                let _ = std::fs::remove_dir_all(&staging_clone);
+                return Err(err.to_string());
+            }
+
+            // If the archive holds a single DB file (.mmdb/.bin/.csv/.tsv), open it directly.
+            let files: Vec<PathBuf> = std::fs::read_dir(&staging_clone)
+                .map_err(|e| e.to_string())?
+                .filter_map(|e| e.ok().map(|x| x.path()))
+                .filter(|p| p.is_file())
+                .collect();
+            if files.len() == 1 {
+                let ext = files[0]
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|e| e.to_ascii_lowercase())
+                    .unwrap_or_default();
+                if matches!(ext.as_str(), "mmdb" | "bin" | "csv" | "tsv") {
+                    return Ok(files[0].clone());
+                }
+            }
+            Ok(staging_clone)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+
+        // Validate database before replacing any existing installation
+        let validate_id = id.clone();
+        let validate_name = display_name.to_string();
+        let validate_path = extracted_target.clone();
+        if let Err(err) = tokio::task::spawn_blocking(move || {
+            OfflineDb::open_auto(&validate_id, &validate_name, &validate_path)
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        {
+            let _ = std::fs::remove_dir_all(&staging_dir);
+            return Err(err);
+        }
+
+        state.inner.write().await.offline_dbs.remove(&id);
         if dest_dir.exists() {
             let _ = std::fs::remove_dir_all(&dest_dir);
         }
-        std::fs::create_dir_all(&dest_dir).map_err(|e| e.to_string())?;
-        extract_zip_filtered(src_path, &dest_dir, |_| true).map_err(|e| e.to_string())?;
-        dest_dir
+        std::fs::rename(&staging_dir, &dest_dir).map_err(|e| e.to_string())?;
+        if extracted_target == staging_dir {
+            dest_dir
+        } else if let Some(fname) = extracted_target.file_name() {
+            dest_dir.join(fname)
+        } else {
+            dest_dir
+        }
     } else {
         src_path.to_path_buf()
     };
 
-    let db = OfflineDb::open_auto(&id, name.trim(), &effective_path).map_err(|e| e.to_string())?;
+    let open_id = id.clone();
+    let open_name = display_name.to_string();
+    let open_path = effective_path.clone();
+    let db = tokio::task::spawn_blocking(move || {
+        OfflineDb::open_auto(&open_id, &open_name, &open_path).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     let meta = db.metadata();
 
     let mut guard = state.inner.write().await;
@@ -286,14 +372,21 @@ pub async fn download_catalog_db(
         .find(|e| e.id == entry_id)
         .ok_or_else(|| format!("Catalog entry '{entry_id}' not found"))?;
 
-    let (dest_root, effective_token, proxy) = {
+    let (dest_root, effective_token, proxy, prev_cfg) = {
         let mut guard = state.inner.write().await;
+        let prev = guard
+            .config
+            .offline_dbs
+            .iter()
+            .find(|d| d.id == entry.id)
+            .cloned();
         guard.offline_dbs.remove(&entry.id);
         let tk = token.filter(|s| !s.trim().is_empty());
         (
             guard.databases_dir(),
             tk,
             guard.config.settings.effective_proxy(),
+            prev,
         )
     };
 
@@ -301,7 +394,7 @@ pub async fn download_catalog_db(
         .supports_modular_select
         .then(|| modules.clone().unwrap_or_default());
 
-    let outcome = download_and_install(
+    let outcome = match download_and_install(
         &entry,
         &dest_root,
         effective_token.as_deref(),
@@ -312,10 +405,39 @@ pub async fn download_catalog_db(
         },
     )
     .await
-    .map_err(|e| e.to_string())?;
+    {
+        Ok(o) => o,
+        Err(err) => {
+            // Restore the previously working DB handle so a failed update never leaves it unloaded
+            if let Some(prev) = prev_cfg {
+                let p_id = prev.id.clone();
+                let p_name = prev.name.clone();
+                let p_path = PathBuf::from(&prev.path);
+                if let Ok(Ok(restored)) = tokio::task::spawn_blocking(move || {
+                    OfflineDb::open_auto(&p_id, &p_name, &p_path)
+                })
+                .await
+                {
+                    state
+                        .inner
+                        .write()
+                        .await
+                        .offline_dbs
+                        .insert(prev.id, Arc::new(restored));
+                }
+            }
+            return Err(err.to_string());
+        }
+    };
 
-    let db = OfflineDb::open_auto(&entry.id, &entry.name, &outcome.installed_path)
-        .map_err(|e| e.to_string())?;
+    let open_id = entry.id.clone();
+    let open_name = entry.name.clone();
+    let open_path = outcome.installed_path.clone();
+    let db = tokio::task::spawn_blocking(move || {
+        OfflineDb::open_auto(&open_id, &open_name, &open_path).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     let meta = db.metadata();
     let version = outcome.version.clone().or(meta.version);
 

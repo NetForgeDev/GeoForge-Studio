@@ -274,10 +274,7 @@ impl InnerState {
 
     pub fn reload_all_providers(&mut self) {
         self.offline_dbs.clear();
-        self.api_providers.clear();
         self.load_errors.clear();
-
-        let global_proxy = self.config.settings.effective_proxy();
 
         for db_cfg in &self.config.offline_dbs {
             match OfflineDb::open_auto(&db_cfg.id, &db_cfg.name, Path::new(&db_cfg.path)) {
@@ -290,6 +287,16 @@ impl InnerState {
             }
         }
 
+        self.reload_api_providers();
+    }
+
+    pub fn reload_api_providers(&mut self) {
+        self.api_providers.clear();
+        for api_cfg in &self.config.api_providers {
+            self.load_errors.remove(&api_cfg.id);
+        }
+
+        let global_proxy = self.config.settings.effective_proxy();
         for api_cfg in &self.config.api_providers {
             let mut effective = api_cfg.clone();
             if effective.proxy.as_deref().unwrap_or("").trim().is_empty() {

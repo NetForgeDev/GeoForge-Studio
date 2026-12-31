@@ -384,21 +384,38 @@ pub async fn install_app_update(
 #[tauri::command]
 pub async fn save_settings(
     state: State<'_, AppState>,
-    settings: AppSettings,
+    mut settings: AppSettings,
 ) -> Result<(), String> {
+    settings.history_limit = settings.history_limit.clamp(10, 2000);
     let mut guard = state.inner.write().await;
     let proxy_changed = guard.config.settings.proxy != settings.proxy
         || guard.config.settings.proxy_remote_dns != settings.proxy_remote_dns;
     guard.config.settings = settings;
     if proxy_changed {
-        guard.reload_all_providers();
+        guard.reload_api_providers();
     }
     guard.save_config()
 }
 
 #[tauri::command]
 pub fn write_text_file(path: String, content: String) -> Result<(), String> {
-    std::fs::write(&path, content).map_err(|e| e.to_string())
+    if path.trim().is_empty() || path.contains('\0') {
+        return Err("Invalid destination file path".into());
+    }
+    if path.starts_with("content://") {
+        return Err("Android content URIs cannot be written directly via filesystem".into());
+    }
+    let dest = std::path::Path::new(path.trim());
+    if let Some(ext) = dest.extension().and_then(|e| e.to_str()) {
+        let lower = ext.to_ascii_lowercase();
+        if matches!(
+            lower.as_str(),
+            "exe" | "dll" | "bat" | "cmd" | "ps1" | "msi" | "so" | "dylib" | "app" | "apk"
+        ) {
+            return Err(format!("Refusing to overwrite executable file type '.{lower}'"));
+        }
+    }
+    std::fs::write(dest, content).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -418,20 +435,17 @@ pub async fn test_dns(
     dns: DnsConfig,
     proxy: Option<String>,
     host: String,
+    proxy_remote_dns: Option<bool>,
 ) -> Result<DnsTestResult, String> {
-    let remote_dns = state
-        .inner
-        .try_read()
-        .ok()
-        .map(|g| g.config.settings.proxy_remote_dns)
-        .unwrap_or(true);
-    let effective_proxy = normalize_proxy_url(proxy.as_deref(), remote_dns).or_else(|| {
-        state
-            .inner
-            .try_read()
-            .ok()
-            .and_then(|g| g.config.settings.effective_proxy())
-    });
+    let (saved_remote_dns, saved_proxy) = {
+        let guard = state.inner.read().await;
+        (
+            guard.config.settings.proxy_remote_dns,
+            guard.config.settings.effective_proxy(),
+        )
+    };
+    let remote_dns = proxy_remote_dns.unwrap_or(saved_remote_dns);
+    let effective_proxy = normalize_proxy_url(proxy.as_deref(), remote_dns).or(saved_proxy);
     let target = if host.trim().is_empty() {
         "github.com".to_string()
     } else {

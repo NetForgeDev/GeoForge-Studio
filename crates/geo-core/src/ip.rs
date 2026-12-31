@@ -207,10 +207,29 @@ pub fn extract_targets_from_text(input: &str) -> Vec<String> {
         c.is_whitespace()
             || matches!(
                 c,
-                '"' | '\'' | '`' | '<' | '>' | '(' | ')' | '{' | '}' | ',' | ';' | '|' | '=' | '&' | '\\'
+                '"' | '\''
+                    | '`'
+                    | '<'
+                    | '>'
+                    | '('
+                    | ')'
+                    | '['
+                    | ']'
+                    | '{'
+                    | '}'
+                    | ','
+                    | ';'
+                    | '|'
+                    | '='
+                    | '&'
+                    | '\\'
+                    | '،'
+                    | '؛'
+                    | '؟'
             )
     }) {
-        let tok = raw_tok.trim_matches(|c: char| matches!(c, '.' | ',' | ';' | ':' | '!' | '?'));
+        let tok = raw_tok
+            .trim_matches(|c: char| matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | '،' | '؛' | '؟'));
         if tok.len() < 2 {
             continue;
         }
@@ -374,7 +393,7 @@ mod tests {
             سلام سرور اول: vless://uuid-123@185.199.108.153:443?security=reality#ir
             trojan://pass@[2001:4860:4860::8888]:443#google
             client=8.8.8.8:54321, backup=1.1.1.1/24, defanged=9[.]9[.]9[.]9
-            hxxps://Api.Cloudflare.com:8443/client/v4?x=1 admin@github.com
+            hxxps://Api.Cloudflare.com:8443/client/v4?x=1 admin@github.com، [example.org]؛
             ignore: config.json v4-ranges.bin v1.2.0 999.999.1.1
         "#;
         let extracted = extract_targets_from_text(messy);
@@ -388,6 +407,7 @@ mod tests {
                 "9.9.9.9",
                 "api.cloudflare.com",
                 "github.com",
+                "example.org",
             ]
         );
     }

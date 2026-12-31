@@ -20,7 +20,7 @@ impl HttpGeoProvider {
     pub fn new(config: ApiProviderConfig) -> Result<Self, GeoError> {
         let mut builder = Client::builder()
             .timeout(Duration::from_millis(config.timeout_ms.max(500)))
-            .user_agent("GeoForge-Studio/1.0");
+            .user_agent(concat!("GeoForge-Studio/", env!("CARGO_PKG_VERSION")));
 
         if let Some(ref proxy_url) = config.proxy {
             let trimmed = proxy_url.trim();
@@ -211,8 +211,9 @@ impl GeoProvider for HttpGeoProvider {
                 }
             };
 
-            let json: Value = match resp.json().await {
-                Ok(v) => v,
+            let status = resp.status();
+            let text = match resp.text().await {
+                Ok(t) => t,
                 Err(e) => {
                     for _ in chunk {
                         results.push(Err(GeoError::Provider(e.to_string())));
@@ -221,6 +222,36 @@ impl GeoProvider for HttpGeoProvider {
                 }
             };
             let latency_us = started.elapsed().as_micros() as u64;
+
+            let json: Value = match serde_json::from_str(&text) {
+                Ok(v) => v,
+                Err(_) => {
+                    let msg = format!("HTTP {} (non-JSON batch response)", status.as_u16());
+                    for _ in chunk {
+                        results.push(Err(GeoError::Provider(msg.clone())));
+                    }
+                    continue;
+                }
+            };
+
+            if !status.is_success() {
+                let msg = self
+                    .config
+                    .mapping
+                    .error_message_path
+                    .as_deref()
+                    .and_then(|p| extract_path(&json, p))
+                    .and_then(Value::as_str)
+                    .map(ToString::to_string)
+                    .unwrap_or_else(|| format!("HTTP {}", status.as_u16()));
+                for q in chunk {
+                    let mut fail =
+                        GeoRecord::failure(&self.config.id, None, q.clone(), None, msg.clone());
+                    fail.latency_us = Some(latency_us);
+                    results.push(Ok(fail));
+                }
+                continue;
+            }
 
             let items = batch
                 .response_items_path

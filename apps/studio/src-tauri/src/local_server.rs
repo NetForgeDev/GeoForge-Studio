@@ -21,6 +21,7 @@ use crate::state::{InnerState, LocalApiConfig, LocalApiStatus};
 
 struct RunningServer {
     shutdown_tx: Option<oneshot::Sender<()>>,
+    join_handle: Option<tokio::task::JoinHandle<()>>,
     started_at: Instant,
     requests: Arc<AtomicU64>,
     config: LocalApiConfig,
@@ -53,6 +54,10 @@ impl LocalServerManager {
     ) -> Result<LocalApiStatus, String> {
         self.stop().await;
 
+        if config.require_token && config.token.trim().is_empty() {
+            return Err("API token cannot be empty when 'Require API Token' is enabled".into());
+        }
+
         let bind_host = if config.bind_host.trim().is_empty() {
             "127.0.0.1".to_string()
         } else {
@@ -83,7 +88,7 @@ impl LocalServerManager {
             .fallback(handle_request)
             .with_state(shared);
 
-        tokio::spawn(async move {
+        let join_handle = tokio::spawn(async move {
             let _ = axum::serve(listener, router)
                 .with_graceful_shutdown(async move {
                     let _ = shutdown_rx.await;
@@ -97,6 +102,7 @@ impl LocalServerManager {
         let mut guard = self.active.lock().await;
         *guard = Some(RunningServer {
             shutdown_tx: Some(shutdown_tx),
+            join_handle: Some(join_handle),
             started_at,
             requests,
             config: clean_cfg,
@@ -106,10 +112,16 @@ impl LocalServerManager {
     }
 
     pub async fn stop(&self) {
-        let mut guard = self.active.lock().await;
-        if let Some(mut srv) = guard.take() {
+        let srv_opt = {
+            let mut guard = self.active.lock().await;
+            guard.take()
+        };
+        if let Some(mut srv) = srv_opt {
             if let Some(tx) = srv.shutdown_tx.take() {
                 let _ = tx.send(());
+            }
+            if let Some(handle) = srv.join_handle.take() {
+                let _ = tokio::time::timeout(std::time::Duration::from_secs(3), handle).await;
             }
         }
     }
@@ -207,10 +219,22 @@ async fn handle_request(
         None
     };
 
-    // Token authentication (Header, Bearer, Query, Body, or leading Path segment)
-    if shared.config.require_token && !shared.config.token.trim().is_empty() {
-        let expected = shared.config.token.trim();
-        let mut supplied = extract_header_token(&headers)
+    // Strip optional leading `/token/<tok>` or `/<tok>` segment unconditionally when it matches
+    let expected_token = shared.config.token.trim();
+    let mut path_token: Option<String> = None;
+    if !expected_token.is_empty() {
+        if segments.first().map(String::as_str) == Some("token")
+            && segments.get(1).map(String::as_str) == Some(expected_token)
+        {
+            path_token = Some(segments[1].clone());
+            segments.drain(0..2);
+        } else if segments.first().map(String::as_str) == Some(expected_token) {
+            path_token = Some(segments.remove(0));
+        }
+    }
+
+    if shared.config.require_token {
+        let supplied = extract_header_token(&headers)
             .or_else(|| query_map.get("token").cloned())
             .or_else(|| {
                 json_body
@@ -218,32 +242,16 @@ async fn handle_request(
                     .and_then(|v| v.get("token"))
                     .and_then(Value::as_str)
                     .map(ToString::to_string)
-            });
+            })
+            .or(path_token);
 
-        if supplied.as_deref() != Some(expected) {
-            if segments.first().map(String::as_str) == Some("token") && segments.len() >= 2 {
-                if segments[1] == expected {
-                    supplied = Some(segments[1].clone());
-                    segments.drain(0..2);
-                }
-            } else if segments.first().map(String::as_str) == Some(expected) {
-                supplied = Some(segments.remove(0));
-            }
-        } else if segments.first().map(String::as_str) == Some(expected) {
-            segments.remove(0);
-        }
-
-        if supplied.as_deref() != Some(expected) {
+        if expected_token.is_empty() || supplied.as_deref() != Some(expected_token) {
             return json_resp(
                 StatusCode::UNAUTHORIZED,
                 json!({ "success": false, "message": "Invalid or missing API token" }),
                 shared.config.cors_enabled,
             );
         }
-    } else if !shared.config.token.trim().is_empty()
-        && segments.first().map(String::as_str) == Some(shared.config.token.trim())
-    {
-        segments.remove(0);
     }
 
     let requested_source = query_map
@@ -264,7 +272,12 @@ async fn handle_request(
 
     // GET /reverse?field=country&query=IR&ip_version=both&as_cidr=true&limit=5000
     if method == Method::GET && segments.len() == 1 && segments[0] == "reverse" {
-        return handle_reverse(&shared, &query_map, requested_source.as_deref()).await;
+        return handle_reverse(
+            &shared,
+            &query_map,
+            query_map.get("source").map(String::as_str),
+        )
+        .await;
     }
 
     // POST /batch
@@ -306,15 +319,17 @@ async fn handle_single(
     target: String,
     source_hint: Option<&str>,
 ) -> Response {
+    let clean_target =
+        crate::service::clean_single_query(&target).unwrap_or_else(|| target.clone());
     let (offline_opt, api_opt, dns_cfg, proxy) = resolve_provider(&shared.inner, source_hint).await;
 
     if let Some((sid, db)) = offline_opt {
-        let lookup_target = if normalize_ip(&target).is_some() {
-            Ok(target.clone())
+        let lookup_target = if normalize_ip(&clean_target).is_some() {
+            Ok(clean_target.clone())
         } else {
             match DnsResolver::new(dns_cfg, proxy.as_deref()) {
                 Ok(res) => res
-                    .resolve_to_ip(&target)
+                    .resolve_to_ip(&clean_target)
                     .await
                     .map(|ip| ip.to_string())
                     .map_err(|e| e.to_string()),
@@ -346,8 +361,11 @@ async fn handle_single(
     }
 
     if let Some((sid, api)) = api_opt {
-        let (status, rec) = match api.lookup(&target).await {
-            Ok(r) => (if r.success { StatusCode::OK } else { StatusCode::NOT_FOUND }, r),
+        let (status, rec) = match api.lookup(&clean_target).await {
+            Ok(mut r) => {
+                r.query = target;
+                (if r.success { StatusCode::OK } else { StatusCode::NOT_FOUND }, r)
+            }
             Err(e) => (
                 StatusCode::BAD_GATEWAY,
                 GeoRecord::failure(sid, None, target, None, e.to_string()),
@@ -413,12 +431,19 @@ async fn handle_batch(
     }
 
     if let Some((sid, api)) = api_opt {
-        let raw = api.lookup_batch(&items).await;
+        let normalized: Vec<String> = items
+            .iter()
+            .map(|q| crate::service::clean_single_query(q).unwrap_or_else(|| q.clone()))
+            .collect();
+        let raw = api.lookup_batch(&normalized).await;
         let results: Vec<GeoRecord> = items
             .into_iter()
             .zip(raw)
             .map(|(q, r)| match r {
-                Ok(rec) => rec,
+                Ok(mut rec) => {
+                    rec.query = q;
+                    rec
+                }
                 Err(e) => GeoRecord::failure(&sid, None, q, None, e.to_string()),
             })
             .collect();
@@ -490,15 +515,36 @@ async fn handle_reverse(
 
     let db_opt = {
         let guard = shared.inner.read().await;
-        source_hint
-            .and_then(|id| guard.offline_dbs.get(id).cloned())
-            .or_else(|| {
-                guard
-                    .config
-                    .offline_dbs
-                    .iter()
-                    .find_map(|cfg| guard.offline_dbs.get(&cfg.id).cloned())
-            })
+        if let Some(id) = source_hint.filter(|s| !s.trim().is_empty()) {
+            guard.offline_dbs.get(id).cloned()
+        } else {
+            shared
+                .config
+                .default_source_id
+                .as_deref()
+                .and_then(|id| guard.offline_dbs.get(id))
+                .filter(|db| db.metadata().capabilities.reverse)
+                .cloned()
+                .or_else(|| {
+                    guard
+                        .config
+                        .offline_dbs
+                        .iter()
+                        .filter(|cfg| cfg.enabled)
+                        .filter_map(|cfg| guard.offline_dbs.get(&cfg.id))
+                        .find(|db| db.metadata().capabilities.reverse)
+                        .cloned()
+                })
+                .or_else(|| {
+                    guard
+                        .config
+                        .offline_dbs
+                        .iter()
+                        .filter_map(|cfg| guard.offline_dbs.get(&cfg.id))
+                        .find(|db| db.metadata().capabilities.reverse)
+                        .cloned()
+                })
+        }
     };
 
     let Some(db) = db_opt else {
