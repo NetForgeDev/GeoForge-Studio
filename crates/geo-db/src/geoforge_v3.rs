@@ -454,7 +454,12 @@ impl GeoForgeV3Db {
             return Err(GeoError::NotFound(addr.to_string()));
         }
 
-        let mut rec = GeoRecord::empty_success(&self.id, addr.to_string(), query.trim().to_string(), ip_type);
+        let mut rec = GeoRecord::empty_success(
+            &self.id,
+            addr.to_string(),
+            query.trim().to_string(),
+            ip_type,
+        );
         let mut iso = String::new();
 
         if country_col.is_some() {
@@ -531,14 +536,20 @@ impl GeoForgeV3Db {
         Ok(rec)
     }
 
-    fn resolve_reverse_ids(&self, field: ReverseField, q_lower: &str) -> Result<Vec<usize>, GeoError> {
+    fn resolve_reverse_ids(
+        &self,
+        field: ReverseField,
+        q_lower: &str,
+    ) -> Result<Vec<usize>, GeoError> {
         let ids = match field {
             ReverseField::Country => self
                 .countries
                 .iter()
                 .enumerate()
                 .skip(1)
-                .filter(|(_, c)| c[0].eq_ignore_ascii_case(q_lower) || c[1].to_lowercase() == q_lower)
+                .filter(|(_, c)| {
+                    c[0].eq_ignore_ascii_case(q_lower) || c[1].to_lowercase() == q_lower
+                })
                 .map(|(i, _)| i)
                 .collect(),
             ReverseField::Asn => {
@@ -564,7 +575,11 @@ impl GeoForgeV3Db {
                 .map(|(i, _)| i)
                 .collect(),
             ReverseField::State | ReverseField::Timezone => {
-                let pos = if matches!(field, ReverseField::Timezone) { 2 } else { 1 };
+                let pos = if matches!(field, ReverseField::Timezone) {
+                    2
+                } else {
+                    1
+                };
                 self.states
                     .iter()
                     .enumerate()
@@ -579,10 +594,9 @@ impl GeoForgeV3Db {
                     .collect()
             }
             ReverseField::City => {
-                let cities = self
-                    .cities
-                    .as_ref()
-                    .ok_or_else(|| GeoError::Unsupported("cities.json module not installed".into()))?;
+                let cities = self.cities.as_ref().ok_or_else(|| {
+                    GeoError::Unsupported("cities.json module not installed".into())
+                })?;
                 cities
                     .iter()
                     .enumerate()
@@ -786,8 +800,14 @@ impl ReverseGeoProvider for GeoForgeV3Db {
             ),
         };
 
-        let want_v4 = matches!(query.ip_version, ReverseIpVersion::Both | ReverseIpVersion::V4);
-        let want_v6 = matches!(query.ip_version, ReverseIpVersion::Both | ReverseIpVersion::V6);
+        let want_v4 = matches!(
+            query.ip_version,
+            ReverseIpVersion::Both | ReverseIpVersion::V4
+        );
+        let want_v6 = matches!(
+            query.ip_version,
+            ReverseIpVersion::Both | ReverseIpVersion::V6
+        );
 
         let ipv4 = if want_v4 {
             Self::read_reverse_v4(v4_rng, v4_idx, &ids, query.as_cidr, query.limit)
@@ -1051,7 +1071,10 @@ mod tests {
             })
             .unwrap();
         assert_eq!(res_cidr.ipv4_count, 1);
-        assert_eq!(res_cidr.ipv4, ReverseOutput::Cidrs(vec!["5.200.0.0/24".into()]));
+        assert_eq!(
+            res_cidr.ipv4,
+            ReverseOutput::Cidrs(vec!["5.200.0.0/24".into()])
+        );
 
         let res_range = db
             .reverse_lookup(&ReverseQuery {

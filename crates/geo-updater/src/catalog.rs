@@ -5,13 +5,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum DbSourceKind {
-    GitHubRelease {
-        repo: String,
-        asset_name: String,
-    },
-    DirectUrl {
-        url: String,
-    },
+    GitHubRelease { repo: String, asset_name: String },
+    DirectUrl { url: String },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

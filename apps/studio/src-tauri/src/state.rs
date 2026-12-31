@@ -68,7 +68,6 @@ fn default_theme() -> String {
     "midnight".into()
 }
 
-
 fn default_doh() -> String {
     "https://cloudflare-dns.com/dns-query".into()
 }
@@ -304,7 +303,8 @@ impl InnerState {
             }
             match HttpGeoProvider::new(effective) {
                 Ok(client) => {
-                    self.api_providers.insert(api_cfg.id.clone(), Arc::new(client));
+                    self.api_providers
+                        .insert(api_cfg.id.clone(), Arc::new(client));
                 }
                 Err(err) => {
                     self.load_errors.insert(api_cfg.id.clone(), err.to_string());

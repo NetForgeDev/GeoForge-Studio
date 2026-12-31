@@ -5,9 +5,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use geo_core::{GeoProvider, ProviderMeta};
 use geo_db::OfflineDb;
 use geo_updater::{
-    check_github_update, default_catalog, download_and_install,
-    downloader::extract_zip_filtered, DbSourceKind, GeoForgeModuleSelection, InstallOutcome,
-    UpdateCheckResult,
+    check_github_update, default_catalog, download_and_install, downloader::extract_zip_filtered,
+    DbSourceKind, GeoForgeModuleSelection, InstallOutcome, UpdateCheckResult,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
@@ -296,7 +295,10 @@ pub async fn check_all_db_updates(
             });
         }
         let interval_secs = (interval_hours as u64).saturating_mul(3600);
-        if interval_secs > 0 && last_check > 0 && now_epoch.saturating_sub(last_check) < interval_secs {
+        if interval_secs > 0
+            && last_check > 0
+            && now_epoch.saturating_sub(last_check) < interval_secs
+        {
             return Ok(DbUpdateBatchResult {
                 checked: false,
                 checked_at_epoch: last_check,

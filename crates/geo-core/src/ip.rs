@@ -53,12 +53,12 @@ const DC_KEYWORDS: &[&str] = &[
 ];
 
 const FILE_EXT_DENYLIST: &[&str] = &[
-    "json", "yaml", "yml", "toml", "xml", "html", "htm", "css", "js", "ts", "mjs", "cjs",
-    "svelte", "vue", "jsx", "tsx", "rs", "py", "php", "go", "java", "kt", "c", "cpp", "h", "sh",
-    "bat", "ps1", "exe", "msi", "dmg", "deb", "rpm", "apk", "appimage", "bin", "mmdb", "csv",
-    "tsv", "txt", "log", "md", "zip", "gz", "tar", "7z", "rar", "png", "jpg", "jpeg", "gif",
-    "svg", "webp", "ico", "woff", "woff2", "ttf", "otf", "pdf", "mp4", "mp3", "sqlite", "db",
-    "lock", "bak", "tmp", "part", "flag", "keystore", "jks",
+    "json", "yaml", "yml", "toml", "xml", "html", "htm", "css", "js", "ts", "mjs", "cjs", "svelte",
+    "vue", "jsx", "tsx", "rs", "py", "php", "go", "java", "kt", "c", "cpp", "h", "sh", "bat",
+    "ps1", "exe", "msi", "dmg", "deb", "rpm", "apk", "appimage", "bin", "mmdb", "csv", "tsv",
+    "txt", "log", "md", "zip", "gz", "tar", "7z", "rar", "png", "jpg", "jpeg", "gif", "svg",
+    "webp", "ico", "woff", "woff2", "ttf", "otf", "pdf", "mp4", "mp3", "sqlite", "db", "lock",
+    "bak", "tmp", "part", "flag", "keystore", "jks",
 ];
 
 /// Parses raw IPs, bracketed IPv6 (`[::1]:443`), `ip:port`, and URLs pointing to IP literals,
@@ -228,8 +228,9 @@ pub fn extract_targets_from_text(input: &str) -> Vec<String> {
                     | '؟'
             )
     }) {
-        let tok = raw_tok
-            .trim_matches(|c: char| matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | '،' | '؛' | '؟'));
+        let tok = raw_tok.trim_matches(|c: char| {
+            matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | '،' | '؛' | '؟')
+        });
         if tok.len() < 2 {
             continue;
         }

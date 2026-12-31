@@ -34,7 +34,9 @@ pub async fn save_api_provider(
     } else {
         guard.config.api_providers.push(config.clone());
     }
-    guard.api_providers.insert(config.id.clone(), Arc::new(client));
+    guard
+        .api_providers
+        .insert(config.id.clone(), Arc::new(client));
     guard.load_errors.remove(&config.id);
     guard.save_config()?;
     Ok(meta)

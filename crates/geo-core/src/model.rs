@@ -47,7 +47,12 @@ pub struct GeoRecord {
 }
 
 impl GeoRecord {
-    pub fn empty_success(source_id: impl Into<String>, ip: String, query: String, ip_type: IpType) -> Self {
+    pub fn empty_success(
+        source_id: impl Into<String>,
+        ip: String,
+        query: String,
+        ip_type: IpType,
+    ) -> Self {
         Self {
             success: true,
             source_id: source_id.into(),

@@ -127,9 +127,7 @@ impl GeoProvider for HttpGeoProvider {
                 let mut r = self.client.post(&url);
                 if let Some(ref tmpl) = self.config.body_template {
                     let body = self.interpolate_url(tmpl, query);
-                    r = r
-                        .header("Content-Type", "application/json")
-                        .body(body);
+                    r = r.header("Content-Type", "application/json").body(body);
                 }
                 r
             }
@@ -161,8 +159,7 @@ impl GeoProvider for HttpGeoProvider {
                 .and_then(Value::as_str)
                 .map(ToString::to_string)
                 .unwrap_or_else(|| format!("HTTP {}", status.as_u16()));
-            let mut fail =
-                GeoRecord::failure(&self.config.id, None, query.to_string(), None, msg);
+            let mut fail = GeoRecord::failure(&self.config.id, None, query.to_string(), None, msg);
             fail.latency_us = Some(latency_us);
             return Ok(fail);
         }

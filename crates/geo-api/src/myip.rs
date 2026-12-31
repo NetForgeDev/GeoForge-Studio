@@ -85,10 +85,7 @@ pub async fn detect_public_ip(
     ))
 }
 
-async fn try_http_echo_all(
-    custom_url: Option<&str>,
-    proxy: Option<&str>,
-) -> Option<DetectedIp> {
+async fn try_http_echo_all(custom_url: Option<&str>, proxy: Option<&str>) -> Option<DetectedIp> {
     if let Some(url) = custom_url.filter(|s| !s.trim().is_empty()) {
         if let Some(ip) = try_http_echo(url.trim(), proxy).await {
             return Some(DetectedIp {
@@ -170,7 +167,11 @@ async fn try_upnp_external_ip() -> Option<IpAddr> {
              MX: 1\r\n\
              ST: {st}\r\n\r\n"
         );
-        if sock.send_to(req.as_bytes(), "239.255.255.250:1900").await.is_err() {
+        if sock
+            .send_to(req.as_bytes(), "239.255.255.250:1900")
+            .await
+            .is_err()
+        {
             continue;
         }
         let mut buf = [0u8; 2048];
@@ -181,7 +182,9 @@ async fn try_upnp_external_ip() -> Option<IpAddr> {
         let text = String::from_utf8_lossy(&buf[..n]);
         let location = text.lines().find_map(|line| {
             let (k, v) = line.split_once(':')?;
-            k.trim().eq_ignore_ascii_case("location").then(|| v.trim().to_string())
+            k.trim()
+                .eq_ignore_ascii_case("location")
+                .then(|| v.trim().to_string())
         });
         let Some(desc_url) = location else { continue };
 
@@ -229,7 +232,10 @@ async fn query_upnp_control_url(desc_url: &str, service_type: &str) -> Option<Ip
     let resp_xml = client
         .post(&control_url)
         .header("Content-Type", "text/xml; charset=\"utf-8\"")
-        .header("SOAPAction", format!("\"{service_type}#GetExternalIPAddress\""))
+        .header(
+            "SOAPAction",
+            format!("\"{service_type}#GetExternalIPAddress\""),
+        )
         .body(soap)
         .send()
         .await
@@ -291,28 +297,38 @@ async fn try_stun(server: &str) -> Option<IpAddr> {
         .ok()?
         .collect();
 
-    let tx_id: [u8; 12] = [0x47, 0x46, 0x53, 0x54, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08];
+    let tx_id: [u8; 12] = [
+        0x47, 0x46, 0x53, 0x54, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
+    ];
     let mut pkt = [0u8; 20];
     pkt[0..2].copy_from_slice(&0x0001u16.to_be_bytes()); // Binding Request
     pkt[4..8].copy_from_slice(&STUN_MAGIC_COOKIE.to_be_bytes());
     pkt[8..20].copy_from_slice(&tx_id);
 
     for target in addrs {
-        let bind_addr = if target.is_ipv6() { "[::]:0" } else { "0.0.0.0:0" };
+        let bind_addr = if target.is_ipv6() {
+            "[::]:0"
+        } else {
+            "0.0.0.0:0"
+        };
         let Ok(sock) = UdpSocket::bind(bind_addr).await else {
             continue;
         };
         if sock.connect(target).await.is_err() {
             continue;
         }
-        if !matches!(timeout(Duration::from_secs(2), sock.send(&pkt)).await, Ok(Ok(_))) {
+        if !matches!(
+            timeout(Duration::from_secs(2), sock.send(&pkt)).await,
+            Ok(Ok(_))
+        ) {
             continue;
         }
         let mut buf = [0u8; 512];
         let Ok(Ok(n)) = timeout(Duration::from_secs(2), sock.recv(&mut buf)).await else {
             continue;
         };
-        if let Some(ip) = parse_stun_response(&buf[..n], &tx_id).filter(|&a| is_routable_public_ip(a))
+        if let Some(ip) =
+            parse_stun_response(&buf[..n], &tx_id).filter(|&a| is_routable_public_ip(a))
         {
             return Some(ip);
         }
@@ -415,7 +431,9 @@ mod tests {
             parse_stun_response(&pkt, &tx),
             Some(IpAddr::V4(Ipv4Addr::new(203, 0, 113, 42)))
         );
-        assert!(!is_routable_public_ip(IpAddr::V4(Ipv4Addr::new(100, 64, 1, 1))));
+        assert!(!is_routable_public_ip(IpAddr::V4(Ipv4Addr::new(
+            100, 64, 1, 1
+        ))));
         assert!(is_routable_public_ip(IpAddr::V4(Ipv4Addr::new(8, 8, 8, 8))));
     }
 }

@@ -63,7 +63,12 @@ impl MmdbReader {
             .map_err(|e| GeoError::Provider(e.to_string()))?
             .ok_or_else(|| GeoError::NotFound(addr.to_string()))?;
 
-        let mut rec = GeoRecord::empty_success(&self.id, addr.to_string(), query.trim().to_string(), ip_type);
+        let mut rec = GeoRecord::empty_success(
+            &self.id,
+            addr.to_string(),
+            query.trim().to_string(),
+            ip_type,
+        );
 
         // Country & Continent (MaxMind GeoIP2 / DB-IP nested format + IPinfo flat format fallback)
         rec.country_code = str_path(&val, &["country", "iso_code"])
@@ -72,8 +77,8 @@ impl MmdbReader {
         rec.country = localized_name(&val, &["country", "names"])
             .or_else(|| localized_name(&val, &["registered_country", "names"]))
             .or_else(|| str_path(&val, &["country_name"]));
-        rec.continent_code = str_path(&val, &["continent", "code"])
-            .or_else(|| str_path(&val, &["continent"]));
+        rec.continent_code =
+            str_path(&val, &["continent", "code"]).or_else(|| str_path(&val, &["continent"]));
         rec.continent = localized_name(&val, &["continent", "names"])
             .or_else(|| str_path(&val, &["continent_name"]));
 
@@ -142,7 +147,10 @@ impl GeoProvider for MmdbReader {
                 reverse: false,
                 batch: true,
             },
-            version: Some(format!("{} (epoch {})", meta.database_type, meta.build_epoch)),
+            version: Some(format!(
+                "{} (epoch {})",
+                meta.database_type, meta.build_epoch
+            )),
             location: Some(self.path.display().to_string()),
         }
     }
@@ -174,10 +182,16 @@ fn num_path(val: &Value, path: &[&str]) -> Option<f64> {
 
 fn localized_name(val: &Value, path: &[&str]) -> Option<String> {
     let names = walk(val, path)?.as_object()?;
-    if let Some(en) = names.get("en").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+    if let Some(en) = names
+        .get("en")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+    {
         return Some(en.to_string());
     }
-    names
-        .values()
-        .find_map(|v| v.as_str().filter(|s| !s.is_empty()).map(ToString::to_string))
+    names.values().find_map(|v| {
+        v.as_str()
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+    })
 }

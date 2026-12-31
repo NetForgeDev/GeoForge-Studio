@@ -146,13 +146,25 @@ pub async fn download_and_apply_update(
         if is_done || pct_i != last_pct || last_emit.elapsed() >= Duration::from_millis(100) {
             last_emit = Instant::now();
             last_pct = pct_i;
-            emit_progress(app, AppUpdatePhase::Downloading, downloaded, total_bytes, percent);
+            emit_progress(
+                app,
+                AppUpdatePhase::Downloading,
+                downloaded,
+                total_bytes,
+                percent,
+            );
         }
     }
     out_file.flush().map_err(|e| e.to_string())?;
     drop(out_file);
 
-    emit_progress(app, AppUpdatePhase::Verifying, downloaded, total_bytes, Some(100.0));
+    emit_progress(
+        app,
+        AppUpdatePhase::Verifying,
+        downloaded,
+        total_bytes,
+        Some(100.0),
+    );
     let expected = expected_sha256.ok_or_else(|| {
         let _ = fs::remove_file(&download_path);
         "SHA256SUMS.txt is missing or does not contain this package; update aborted for safety"
@@ -168,7 +180,13 @@ pub async fn download_and_apply_update(
         return Err("SHA-256 checksum verification failed; update aborted for safety".into());
     }
 
-    emit_progress(app, AppUpdatePhase::Installing, downloaded, total_bytes, Some(100.0));
+    emit_progress(
+        app,
+        AppUpdatePhase::Installing,
+        downloaded,
+        total_bytes,
+        Some(100.0),
+    );
     apply_platform_package(app, &download_path, is_portable)?;
     Ok(download_path.display().to_string())
 }
@@ -250,7 +268,11 @@ fn select_platform_asset<'a>(
                 let n = a.name.to_ascii_lowercase();
                 n.ends_with("-installer.exe") || n.ends_with("-setup.exe")
             })
-            .or_else(|| assets.iter().find(|a| a.name.to_ascii_lowercase().ends_with(".msi")));
+            .or_else(|| {
+                assets
+                    .iter()
+                    .find(|a| a.name.to_ascii_lowercase().ends_with(".msi"))
+            });
         return (setup, InstallStrategy::RunInstaller);
     }
 
@@ -412,8 +434,8 @@ fn apply_platform_package(
     #[cfg(target_os = "linux")]
     {
         use std::os::unix::fs::PermissionsExt;
-        use std::process::Command;
         use std::path::PathBuf;
+        use std::process::Command;
 
         let _ = is_portable;
         if let Ok(appimage_env) = std::env::var("APPIMAGE") {
@@ -423,7 +445,9 @@ fn apply_platform_package(
                 .ok_or_else(|| "Invalid APPIMAGE path".to_string())?;
             let staged = parent.join(".GeoForge-Studio.AppImage.new");
             fs::copy(package_path, &staged).map_err(|e| e.to_string())?;
-            let mut perms = fs::metadata(&staged).map_err(|e| e.to_string())?.permissions();
+            let mut perms = fs::metadata(&staged)
+                .map_err(|e| e.to_string())?
+                .permissions();
             perms.set_mode(0o755);
             fs::set_permissions(&staged, perms).map_err(|e| e.to_string())?;
             fs::rename(&staged, &target).map_err(|e| e.to_string())?;

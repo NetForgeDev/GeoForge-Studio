@@ -7,10 +7,12 @@ use geo_core::ProviderMeta;
 use geo_updater::{default_catalog, DbCatalogEntry};
 use serde::Serialize;
 use tauri::{AppHandle, State};
-use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_clipboard_manager::ClipboardExt;
+use tauri_plugin_opener::OpenerExt;
 
-use crate::state::{normalize_proxy_url, AppSettings, AppState, LocalApiConfig, LocalApiStatus, OfflineDbConfig};
+use crate::state::{
+    normalize_proxy_url, AppSettings, AppState, LocalApiConfig, LocalApiStatus, OfflineDbConfig,
+};
 use crate::updater::{check_for_app_update, download_and_apply_update, AppUpdateInfo};
 
 #[derive(Debug, Serialize)]
@@ -412,7 +414,9 @@ pub fn write_text_file(path: String, content: String) -> Result<(), String> {
             lower.as_str(),
             "exe" | "dll" | "bat" | "cmd" | "ps1" | "msi" | "so" | "dylib" | "app" | "apk"
         ) {
-            return Err(format!("Refusing to overwrite executable file type '.{lower}'"));
+            return Err(format!(
+                "Refusing to overwrite executable file type '.{lower}'"
+            ));
         }
     }
     std::fs::write(dest, content).map_err(|e| e.to_string())
@@ -453,8 +457,7 @@ pub async fn test_dns(
     };
 
     let started = std::time::Instant::now();
-    let resolver =
-        DnsResolver::new(dns, effective_proxy.as_deref()).map_err(|e| e.to_string())?;
+    let resolver = DnsResolver::new(dns, effective_proxy.as_deref()).map_err(|e| e.to_string())?;
     let ip = resolver
         .resolve_to_ip(&target)
         .await

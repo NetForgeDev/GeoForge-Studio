@@ -28,6 +28,10 @@ jobs:
         id: resolve
         run: |
           TAG="${{ inputs.tag || github.ref_name }}"
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid SemVer release tag: '$TAG' (expected e.g. v1.3.5)" >&2
+            exit 1
+          fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Run Rust workspace unit tests
@@ -91,7 +95,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --title "GeoForge Studio ${TAG}" --notes-file release-body.md
           else
-            gh release create "$TAG" --title "GeoForge Studio ${TAG}" --notes-file release-body.md
+            gh release create "$TAG" --draft --title "GeoForge Studio ${TAG}" --notes-file release-body.md
           fi
 
   publish-desktop:
@@ -150,7 +154,7 @@ jobs:
       - name: Install frontend dependencies & generate icons
         working-directory: apps/studio
         run: |
-          pnpm install
+          pnpm install --frozen-lockfile
           pnpm tauri icon app-icon.svg
 
       - name: Build Tauri desktop bundles (Windows / Linux)
@@ -271,7 +275,7 @@ jobs:
       - name: Build Android arm64 APK
         working-directory: apps/studio
         run: |
-          pnpm install
+          pnpm install --frozen-lockfile
           pnpm tauri icon app-icon.svg
           pnpm tauri android init --ci
           pnpm tauri icon app-icon-android.svg
@@ -290,24 +294,19 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
-          RAW_APK=$(find apps/studio/src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          RAW_APK=$(find apps/studio/src-tauri/gen/android/app/build/outputs/apk -type f \( -name "*release-unsigned*.apk" -o -name "*release*.apk" \) | sort | head -n 1)
           if [ -z "$RAW_APK" ]; then
-            echo "Built APK not found" >&2
+            echo "Built release APK not found" >&2
             exit 1
           fi
 
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > release.keystore
-            KS_ALIAS="${ANDROID_KEY_ALIAS:-geoforge}"
-            KS_PASS="${ANDROID_KEY_PASSWORD}"
-          else
-            KS_ALIAS="geoforge"
-            KS_PASS="geoforge-release"
-            keytool -genkeypair -v -keystore release.keystore -alias "$KS_ALIAS" \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass "$KS_PASS" -keypass "$KS_PASS" \
-              -dname "CN=GeoForge Studio, O=NetForgeDev, C=US"
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "ANDROID_KEYSTORE_BASE64 and ANDROID_KEY_PASSWORD secrets are required for release APK signing" >&2
+            exit 1
           fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > release.keystore
+          KS_ALIAS="${ANDROID_KEY_ALIAS:-geoforge}"
+          KS_PASS="${ANDROID_KEY_PASSWORD}"
 
           OUT="GeoForge-Studio-${TAG}-android-arm64.apk"
           "$BUILD_TOOLS/zipalign" -f -p 4 "$RAW_APK" aligned.apk
@@ -317,10 +316,10 @@ jobs:
 
   publish-checksums:
     needs: [prepare-release, publish-desktop, publish-android]
-    if: always() && (needs.publish-desktop.result == 'success' || needs.publish-android.result == 'success')
+    if: needs.publish-desktop.result == 'success' && needs.publish-android.result == 'success'
     runs-on: ubuntu-latest
     steps:
-      - name: Generate & upload SHA256SUMS.txt
+      - name: Generate & upload SHA256SUMS.txt and publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.prepare-release.outputs.tag }}
@@ -331,3 +330,4 @@ jobs:
           rm -f release-assets/SHA256SUMS.txt
           (cd release-assets && sha256sum * > ../SHA256SUMS.txt)
           gh release upload "$TAG" SHA256SUMS.txt -R "$REPO" --clobber
+          gh release edit "$TAG" -R "$REPO" --draft=false

@@ -84,9 +84,7 @@ impl LocalServerManager {
             started_at,
         };
 
-        let router = Router::new()
-            .fallback(handle_request)
-            .with_state(shared);
+        let router = Router::new().fallback(handle_request).with_state(shared);
 
         let join_handle = tokio::spawn(async move {
             let _ = axum::serve(listener, router)
@@ -96,7 +94,9 @@ impl LocalServerManager {
                 .await;
         });
 
-        let lan_ip = (clean_cfg.bind_host == "0.0.0.0").then(detect_local_lan_ip).flatten();
+        let lan_ip = (clean_cfg.bind_host == "0.0.0.0")
+            .then(detect_local_lan_ip)
+            .flatten();
         let status = build_status(true, &clean_cfg, &requests, started_at, lan_ip.as_deref());
 
         let mut guard = self.active.lock().await;
@@ -187,7 +187,10 @@ async fn handle_request(
     body: Bytes,
 ) -> Response {
     if method == Method::OPTIONS {
-        return with_cors(StatusCode::NO_CONTENT.into_response(), shared.config.cors_enabled);
+        return with_cors(
+            StatusCode::NO_CONTENT.into_response(),
+            shared.config.cors_enabled,
+        );
     }
 
     shared.requests.fetch_add(1, Ordering::Relaxed);
@@ -364,7 +367,14 @@ async fn handle_single(
         let (status, rec) = match api.lookup(&clean_target).await {
             Ok(mut r) => {
                 r.query = target;
-                (if r.success { StatusCode::OK } else { StatusCode::NOT_FOUND }, r)
+                (
+                    if r.success {
+                        StatusCode::OK
+                    } else {
+                        StatusCode::NOT_FOUND
+                    },
+                    r,
+                )
             }
             Err(e) => (
                 StatusCode::BAD_GATEWAY,
@@ -466,7 +476,11 @@ async fn handle_reverse(
     query_map: &HashMap<String, String>,
     source_hint: Option<&str>,
 ) -> Response {
-    let Some(q) = query_map.get("query").or_else(|| query_map.get("q")).cloned() else {
+    let Some(q) = query_map
+        .get("query")
+        .or_else(|| query_map.get("q"))
+        .cloned()
+    else {
         return json_resp(
             StatusCode::BAD_REQUEST,
             json!({ "success": false, "message": "Missing required 'query' parameter" }),
@@ -504,7 +518,10 @@ async fn handle_reverse(
         _ => ReverseIpVersion::Both,
     };
     let as_cidr = matches!(
-        query_map.get("as_cidr").map(|s| s.to_ascii_lowercase()).as_deref(),
+        query_map
+            .get("as_cidr")
+            .map(|s| s.to_ascii_lowercase())
+            .as_deref(),
         Some("true" | "1" | "yes")
     );
     let limit = query_map
@@ -643,8 +660,15 @@ fn extract_header_token(headers: &HeaderMap) -> Option<String> {
             return Some(t.to_string());
         }
     }
-    if let Some(v) = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()) {
-        if let Some(bearer) = v.trim().strip_prefix("Bearer ").or_else(|| v.trim().strip_prefix("bearer ")) {
+    if let Some(v) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+    {
+        if let Some(bearer) = v
+            .trim()
+            .strip_prefix("Bearer ")
+            .or_else(|| v.trim().strip_prefix("bearer "))
+        {
             let t = bearer.trim();
             if !t.is_empty() {
                 return Some(t.to_string());
@@ -703,7 +727,10 @@ fn json_resp(status: StatusCode, body: Value, cors: bool) -> Response {
 fn with_cors(mut resp: Response, cors: bool) -> Response {
     if cors {
         let h = resp.headers_mut();
-        h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+        h.insert(
+            header::ACCESS_CONTROL_ALLOW_ORIGIN,
+            HeaderValue::from_static("*"),
+        );
         h.insert(
             header::ACCESS_CONTROL_ALLOW_METHODS,
             HeaderValue::from_static("GET, POST, OPTIONS"),

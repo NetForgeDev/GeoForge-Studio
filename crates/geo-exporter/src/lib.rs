@@ -1,6 +1,6 @@
-use std::net::{Ipv4Addr, Ipv6Addr};
 use geo_core::{summarize_v4_range, summarize_v6_range, GeoRecord, ReverseOutput, ReverseResult};
 use serde::{Deserialize, Serialize};
+use std::net::{Ipv4Addr, Ipv6Addr};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "format", rename_all = "snake_case")]
@@ -162,12 +162,20 @@ fn flatten_cidrs(output: &ReverseOutput, is_v6: bool) -> Vec<String> {
                 if is_v6 {
                     if let (Ok(s), Ok(e)) = (r.start.parse::<Ipv6Addr>(), r.end.parse::<Ipv6Addr>())
                     {
-                        out.extend(summarize_v6_range(u128::from(s), u128::from(e), PER_RANGE_CAP));
+                        out.extend(summarize_v6_range(
+                            u128::from(s),
+                            u128::from(e),
+                            PER_RANGE_CAP,
+                        ));
                     }
                 } else if let (Ok(s), Ok(e)) =
                     (r.start.parse::<Ipv4Addr>(), r.end.parse::<Ipv4Addr>())
                 {
-                    out.extend(summarize_v4_range(u32::from(s), u32::from(e), PER_RANGE_CAP));
+                    out.extend(summarize_v4_range(
+                        u32::from(s),
+                        u32::from(e),
+                        PER_RANGE_CAP,
+                    ));
                 }
             }
             out

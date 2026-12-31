@@ -2,28 +2,6 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 
-@font-face {
-  font-family: "IRANSansX";
-  src:
-    url("/fonts/IRANSansX-Medium.woff2") format("woff2"),
-    url("/fonts/IRANSansX-Regular.woff2") format("woff2"),
-    url("/fonts/IRANSans.woff2") format("woff2");
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "IRANSansX";
-  src:
-    url("/fonts/IRANSansX-Bold.woff2") format("woff2"),
-    url("/fonts/IRANSans-Bold.woff2") format("woff2"),
-    url("/fonts/IRANSans-Bold.ttf") format("truetype");
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
 :root,
 [data-theme="light"] {
   color-scheme: light;

@@ -24,7 +24,9 @@ impl OfflineDb {
     ) -> Result<Self, GeoError> {
         let path = path.as_ref();
         if path.is_dir() {
-            return Ok(Self::GeoForgeV3(Box::new(GeoForgeV3Db::open(id, name, path)?)));
+            return Ok(Self::GeoForgeV3(Box::new(GeoForgeV3Db::open(
+                id, name, path,
+            )?)));
         }
         let ext = path
             .extension()

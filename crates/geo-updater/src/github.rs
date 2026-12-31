@@ -49,7 +49,10 @@ pub async fn fetch_latest_release(
         .build()
         .map_err(|e| GeoError::Provider(e.to_string()))?;
 
-    let url = format!("https://api.github.com/repos/{}/releases/latest", repo.trim());
+    let url = format!(
+        "https://api.github.com/repos/{}/releases/latest",
+        repo.trim()
+    );
     let mut req = client
         .get(&url)
         .header("Accept", "application/vnd.github+json");

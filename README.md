@@ -28,7 +28,7 @@
   - Universal **CSV / TSV / CIDR** reader (auto-detects headers and headerless formats like `sapics/ip-location-db`) with Reverse Lookup support.
 - **Universal Configurable API Engine (`geo-api`):**
   - Connect to **any** GeoIP HTTP API via URL templates (`{ip}`, `{token}`), `GET`/`POST`, Path/Query/Header/Bearer/Basic auth, per-API proxy, native `/batch`, and custom **JSONPath field mapping**.
-  - Built-in presets: **GeoForge Worker**, **ipwho.is**, **IP-API.com**, **IPinfo.io**, **IPGeolocation.io**, and **MaxMind GeoIP2 Web**.
+  - Built-in presets: **ipwho.is**, **IP-API.com**, **IPinfo.io**, **IPGeolocation.io**, and **MaxMind GeoIP2 Web** (plus a one-click **+ GeoForge Worker** template in the APIs tab).
   - Built-in **Multi-Protocol DNS Engine** (**System Direct**, **Plain UDP/TCP**, **DoT TLS 853**, and **DoH RFC 8484 / JSON**) with optional Global Proxy routing, IPv4/IPv6 record priority, and live DNS tester so offline databases can query hostnames and full URLs seamlessly.
 - **Side-by-Side Comparison & Bulk Processing:**
   - Query multiple offline DBs and online APIs in parallel with microsecond/millisecond latency benchmarking.
@@ -89,14 +89,14 @@ Download the latest release package for your platform from the **[GitHub Release
 ## 🧭 Quick-Start Tutorial
 
 1. **Download Your First Offline Database:**
-   - Open the **Databases** tab → under **Database Hub**, click **Modular Columns** on **GeoForge Global (V3)** (or **GeoForge Iran**) to pick which modules to keep (e.g. uncheck `City` to save ~130 MB), then click **Download / Update**.
+   - Open the **Databases** tab → under **Database Hub**, click **Modular Columns** on **GeoForge Global (V3)** (or **GeoForge Iran**) to pick which modules to keep (e.g. uncheck `City` or `Reverse CSR` to save disk space), then click **Download / Update**.
    - You can also load any local GeoForge V3 folder or `.mmdb` / `.bin` / `.csv` file via **Add GeoForge V3 Folder** or **Add File**.
 2. **Compare Offline & Online Sources Side-by-Side:**
    - Open the **Lookup** tab, select 2+ sources (e.g., **GeoForge Global V3** + **ipwho.is**), enter an IP (`8.8.8.8`), IPv6 (`2001:4860:4860::8888`), or domain (`github.com`), and click **Lookup** to compare fields and latency (`µs` vs `ms`).
 3. **Generate Firewall Rules (Reverse Lookup):**
    - Open **Reverse & Rules**, choose your GeoForge V3 (or CSV) database, select **Country** (`IR`) or **ASN** (`AS15169`), check **Summarize as CIDR**, click **Find Ranges**, and switch the export dropdown between **MikroTik**, **Nginx**, **iptables**, **nftables**, and **Sing-box**.
 4. **Configure Any Custom HTTP API:**
-   - Open the **APIs** tab → select a preset (e.g., **GeoForge Worker API**) or click **New Custom API**, configure the URL template (`{ip}`, `{token}`), authentication mode, optional `/batch` endpoint, and JSONPath field mapping, then click **Live Test** and **Save Profile**.
+   - Open the **APIs** tab → select a preset or click **+ GeoForge Worker** or click **New Custom API**, configure the URL template (`{ip}`, `{token}`), authentication mode, optional `/batch` endpoint, and JSONPath field mapping, then click **Live Test** and **Save Profile**.
 
 ---
 

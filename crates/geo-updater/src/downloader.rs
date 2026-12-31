@@ -72,9 +72,9 @@ where
         }
         DbSourceKind::DirectUrl { url } => {
             let resolved = if url.contains("{token}") {
-                let tk = token
-                    .filter(|s| !s.trim().is_empty())
-                    .ok_or_else(|| GeoError::Provider("this database source requires a token".into()))?;
+                let tk = token.filter(|s| !s.trim().is_empty()).ok_or_else(|| {
+                    GeoError::Provider("this database source requires a token".into())
+                })?;
                 url.replace("{token}", tk.trim())
             } else {
                 url.clone()
@@ -277,17 +277,18 @@ pub fn extract_zip_filtered(
     mut keep: impl FnMut(&str) -> bool,
 ) -> Result<(usize, u64), GeoError> {
     let file = File::open(zip_path)?;
-    let mut archive = ZipArchive::new(file)
-        .map_err(|e| GeoError::InvalidDatabase {
-            path: zip_path.display().to_string(),
-            reason: format!("invalid ZIP archive: {e}"),
-        })?;
+    let mut archive = ZipArchive::new(file).map_err(|e| GeoError::InvalidDatabase {
+        path: zip_path.display().to_string(),
+        reason: format!("invalid ZIP archive: {e}"),
+    })?;
 
     let mut count = 0usize;
     let mut total_bytes = 0u64;
 
     for i in 0..archive.len() {
-        let mut entry = archive.by_index(i).map_err(|e| GeoError::Provider(e.to_string()))?;
+        let mut entry = archive
+            .by_index(i)
+            .map_err(|e| GeoError::Provider(e.to_string()))?;
         if entry.is_dir() {
             continue;
         }
@@ -318,13 +319,15 @@ pub fn extract_zip_filtered(
 
 fn extract_largest_from_zip(zip_path: &Path, dest_file: &Path) -> Result<u64, GeoError> {
     let file = File::open(zip_path)?;
-    let mut archive = ZipArchive::new(file)
-        .map_err(|e| GeoError::Provider(format!("invalid ZIP: {e}")))?;
+    let mut archive =
+        ZipArchive::new(file).map_err(|e| GeoError::Provider(format!("invalid ZIP: {e}")))?;
 
     let mut best_idx = None;
     let mut best_size = 0u64;
     for i in 0..archive.len() {
-        let entry = archive.by_index(i).map_err(|e| GeoError::Provider(e.to_string()))?;
+        let entry = archive
+            .by_index(i)
+            .map_err(|e| GeoError::Provider(e.to_string()))?;
         if entry.is_dir() || entry.enclosed_name().is_none() {
             continue;
         }
@@ -340,7 +343,9 @@ fn extract_largest_from_zip(zip_path: &Path, dest_file: &Path) -> Result<u64, Ge
     let idx = best_idx.ok_or_else(|| {
         GeoError::Provider("no .bin/.mmdb/.csv payload found inside ZIP archive".into())
     })?;
-    let mut entry = archive.by_index(idx).map_err(|e| GeoError::Provider(e.to_string()))?;
+    let mut entry = archive
+        .by_index(idx)
+        .map_err(|e| GeoError::Provider(e.to_string()))?;
     let mut out = File::create(dest_file)?;
     Ok(io::copy(&mut entry, &mut out)?)
 }

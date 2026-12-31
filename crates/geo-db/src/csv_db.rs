@@ -131,7 +131,9 @@ impl CsvDb {
         });
 
         let first_cols = split_csv_line(&first_line, cfg.delimiter);
-        let first_is_header = cfg.has_header.unwrap_or_else(|| looks_like_header(&first_cols));
+        let first_is_header = cfg
+            .has_header
+            .unwrap_or_else(|| looks_like_header(&first_cols));
         if cfg.cidr_col.is_none() && cfg.start_ip_col.is_none() {
             if first_is_header {
                 infer_from_header(&first_cols, &mut cfg);
@@ -233,7 +235,12 @@ impl CsvDb {
             }
         };
 
-        let mut rec = GeoRecord::empty_success(&self.id, addr.to_string(), query.trim().to_string(), ip_type);
+        let mut rec = GeoRecord::empty_success(
+            &self.id,
+            addr.to_string(),
+            query.trim().to_string(),
+            ip_type,
+        );
         rec.country_code = data.country_code.clone();
         rec.country = data.country.clone();
         rec.flag = data.country_code.as_deref().map(iso_to_flag);
@@ -301,8 +308,14 @@ impl ReverseGeoProvider for CsvDb {
     fn reverse_lookup(&self, query: &ReverseQuery) -> Result<ReverseResult, GeoError> {
         let started = Instant::now();
         let q = query.query.trim().to_lowercase();
-        let want_v4 = matches!(query.ip_version, ReverseIpVersion::Both | ReverseIpVersion::V4);
-        let want_v6 = matches!(query.ip_version, ReverseIpVersion::Both | ReverseIpVersion::V6);
+        let want_v4 = matches!(
+            query.ip_version,
+            ReverseIpVersion::Both | ReverseIpVersion::V4
+        );
+        let want_v6 = matches!(
+            query.ip_version,
+            ReverseIpVersion::Both | ReverseIpVersion::V6
+        );
 
         let ipv4 = if want_v4 {
             let matches = self
@@ -524,9 +537,19 @@ fn parse_row(cols: &[String], cfg: &CsvSchema, v4: &mut Vec<V4Entry>, v6: &mut V
     if let Some(ci) = cfg.cidr_col {
         if let Some(raw) = cols.get(ci) {
             if let Some((s, e)) = parse_cidr_v4(raw) {
-                v4.push(V4Entry { start: s, end: e, max_end: 0, data });
+                v4.push(V4Entry {
+                    start: s,
+                    end: e,
+                    max_end: 0,
+                    data,
+                });
             } else if let Some((s, e)) = parse_cidr_v6(raw) {
-                v6.push(V6Entry { start: s, end: e, max_end: 0, data });
+                v6.push(V6Entry {
+                    start: s,
+                    end: e,
+                    max_end: 0,
+                    data,
+                });
             }
         }
         return;
@@ -541,12 +564,22 @@ fn parse_row(cols: &[String], cfg: &CsvSchema, v4: &mut Vec<V4Entry>, v6: &mut V
 
     if let (Some(s), Some(e)) = (parse_v4_or_int(s_raw), parse_v4_or_int(e_raw)) {
         if s <= e {
-            v4.push(V4Entry { start: s, end: e, max_end: 0, data });
+            v4.push(V4Entry {
+                start: s,
+                end: e,
+                max_end: 0,
+                data,
+            });
         }
     } else if let (Ok(s), Ok(e)) = (s_raw.parse::<Ipv6Addr>(), e_raw.parse::<Ipv6Addr>()) {
         let (su, eu) = (u128::from(s), u128::from(e));
         if su <= eu {
-            v6.push(V6Entry { start: su, end: eu, max_end: 0, data });
+            v6.push(V6Entry {
+                start: su,
+                end: eu,
+                max_end: 0,
+                data,
+            });
         }
     }
 }
@@ -663,13 +696,32 @@ mod tests {
         )
         .unwrap();
         let db_ov = CsvDb::open("csv-ov", "Overlap", &p_ov, None).unwrap();
-        assert_eq!(db_ov.lookup("1.1.1.5").await.unwrap().country_code.as_deref(), Some("AU"));
-        assert_eq!(db_ov.lookup("1.2.3.4").await.unwrap().country_code.as_deref(), Some("US"));
+        assert_eq!(
+            db_ov
+                .lookup("1.1.1.5")
+                .await
+                .unwrap()
+                .country_code
+                .as_deref(),
+            Some("AU")
+        );
+        assert_eq!(
+            db_ov
+                .lookup("1.2.3.4")
+                .await
+                .unwrap()
+                .country_code
+                .as_deref(),
+            Some("US")
+        );
 
         // Headerless sapics-style range CSV
         let p2 = dir.path().join("sapics.csv");
         std::fs::write(&p2, "1.1.1.0,1.1.1.255,AU\n").unwrap();
         let db2 = CsvDb::open("csv-2", "Sapics", &p2, None).unwrap();
-        assert_eq!(db2.lookup("1.1.1.1").await.unwrap().country_code.as_deref(), Some("AU"));
+        assert_eq!(
+            db2.lookup("1.1.1.1").await.unwrap().country_code.as_deref(),
+            Some("AU")
+        );
     }
 }

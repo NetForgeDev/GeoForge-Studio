@@ -11,13 +11,27 @@ use geo_core::{
 use memmap2::Mmap;
 
 // 1-based column indices per IP2Location DB1..DB26 specification (index 0 unused).
-const COUNTRY_POS: [usize; 27] = [0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2];
-const REGION_POS: [usize; 27]  = [0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3];
-const CITY_POS: [usize; 27]    = [0, 0, 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4];
-const ISP_POS: [usize; 27]     = [0, 0, 3, 0, 5, 0, 7, 5, 7, 0, 8, 0, 9, 0, 9, 0, 9, 0, 9, 7, 9, 0, 9, 7, 9, 9, 9];
-const LAT_POS: [usize; 27]     = [0, 0, 0, 0, 0, 5, 5, 0, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5];
-const LON_POS: [usize; 27]     = [0, 0, 0, 0, 0, 6, 6, 0, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6];
-const TZ_POS: [usize; 27]      = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 8, 0, 8, 7, 8, 0, 8, 8, 8, 7, 8, 8, 8, 8, 8];
+const COUNTRY_POS: [usize; 27] = [
+    0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+];
+const REGION_POS: [usize; 27] = [
+    0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
+];
+const CITY_POS: [usize; 27] = [
+    0, 0, 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+];
+const ISP_POS: [usize; 27] = [
+    0, 0, 3, 0, 5, 0, 7, 5, 7, 0, 8, 0, 9, 0, 9, 0, 9, 0, 9, 7, 9, 0, 9, 7, 9, 9, 9,
+];
+const LAT_POS: [usize; 27] = [
+    0, 0, 0, 0, 0, 5, 5, 0, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5,
+];
+const LON_POS: [usize; 27] = [
+    0, 0, 0, 0, 0, 6, 6, 0, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,
+];
+const TZ_POS: [usize; 27] = [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 8, 0, 8, 7, 8, 0, 8, 8, 8, 7, 8, 8, 8, 8, 8,
+];
 
 /// Pure-Rust zero-copy reader for IP2Location `.BIN` files (DB1–DB26, IPv4 & IPv6).
 pub struct Ip2LocationDb {
@@ -69,14 +83,16 @@ impl Ip2LocationDb {
         let v6_base = (read_u32_le(&mmap, 17) as usize).saturating_sub(1);
 
         let v4_row_len = db_column * 4;
-        if v4_count > 0 && v4_base.saturating_add(v4_count.saturating_mul(v4_row_len)) > mmap.len() {
+        if v4_count > 0 && v4_base.saturating_add(v4_count.saturating_mul(v4_row_len)) > mmap.len()
+        {
             return Err(GeoError::InvalidDatabase {
                 path: path.display().to_string(),
                 reason: "truncated IPv4 table".into(),
             });
         }
         let v6_row_len = 16 + (db_column - 1) * 4;
-        if v6_count > 0 && v6_base.saturating_add(v6_count.saturating_mul(v6_row_len)) > mmap.len() {
+        if v6_count > 0 && v6_base.saturating_add(v6_count.saturating_mul(v6_row_len)) > mmap.len()
+        {
             return Err(GeoError::InvalidDatabase {
                 path: path.display().to_string(),
                 reason: "truncated IPv6 table".into(),
@@ -117,7 +133,12 @@ impl Ip2LocationDb {
             }
         };
 
-        let mut rec = GeoRecord::empty_success(&self.id, addr.to_string(), query.trim().to_string(), ip_type);
+        let mut rec = GeoRecord::empty_success(
+            &self.id,
+            addr.to_string(),
+            query.trim().to_string(),
+            ip_type,
+        );
 
         if let Some(col_off) = self.field_offset(row_off, COUNTRY_POS[self.db_type], is_v6) {
             let ptr = read_u32_le(&self.mmap, col_off) as usize;
@@ -186,7 +207,9 @@ impl Ip2LocationDb {
         if end > self.mmap.len() {
             return None;
         }
-        let s = std::str::from_utf8(&self.mmap[offset + 1..end]).ok()?.trim();
+        let s = std::str::from_utf8(&self.mmap[offset + 1..end])
+            .ok()?
+            .trim();
         if s.is_empty() || s == "-" {
             None
         } else {

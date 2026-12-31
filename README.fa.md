@@ -30,7 +30,7 @@
   - خواننده هوشمند **CSV / TSV / CIDR** با تشخیص خودکار ستون‌ها (حتی فایل‌های بدون هدر مانند `sapics/ip-location-db`) به همراه جستجوی معکوس.
 - **موتور جامع APIهای قابل تنظیم (`geo-api`):**
   - اتصال به **هر سرویس API دلخواه** از طریق الگوی URL (`{ip}`, `{token}`)، متدهای `GET`/`POST`، انواع احراز هویت (Path / Query / Header / Bearer / Basic)، پراکسی اختصاصی، Batch بومی و نگاشت مسیرهای **JSONPath**.
-  - پروفایل‌های آماده: **GeoForge Worker**، **ipwho.is**، **IP-API.com**، **IPinfo.io**، **IPGeolocation.io** و **MaxMind GeoIP2 Web**.
+  - پروفایل‌های آماده: **ipwho.is**، **IP-API.com**، **IPinfo.io**، **IPGeolocation.io** و **MaxMind GeoIP2 Web** (به همراه دکمه قالب آماده **+ GeoForge Worker** در تب APIها).
   - موتور داخلی **DNS چندپروتکلی** (**DNS مستقیم سیستم**، **UDP/TCP ساده**، **DoT رمزنگاری‌شده پورت 853** و **DoH استاندارد RFC 8484 / JSON**) با امکان عبور از پروکسی سراسری، انتخاب اولویت IPv4/IPv6 و تست زنده DNS.
 - **مقایسه هم‌زمان منابع و پردازش انبوه:**
   - جستجوی موازی روی چند دیتابیس آفلاین و API آنلاین هم‌زمان با مقایسه دقت و سرعت پاسخ (میکروثانیه در برابر میلی‌ثانیه).
@@ -96,14 +96,14 @@ chmod +x GeoForge-Studio_*.AppImage
 ## 🧭 آموزش سریع کار با برنامه
 
 1. **دانلود اولین دیتابیس آفلاین:**
-   - وارد تب **Databases (دیتابیس‌ها)** شوید؛ در بخش **Database Hub** روی **Modular Columns** کنار **GeoForge Global (V3)** یا **GeoForge Iran** کلیک کنید تا ماژول‌های دلخواه را انتخاب کنید (مثلاً برداشتن تیک `City` حدود ۱۳۰ مگابایت فضا صرفه‌جویی می‌کند) و سپس **Download / Update** را بزنید.
+   - وارد تب **Databases (دیتابیس‌ها)** شوید؛ در بخش **Database Hub** روی **Modular Columns** کنار **GeoForge Global (V3)** یا **GeoForge Iran** کلیک کنید تا ماژول‌های دلخواه را انتخاب کنید (مثلاً برداشتن تیک `City` یا `Reverse CSR` فضای دیسک را کاهش می‌دهد) و سپس **Download / Update** را بزنید.
    - همچنین می‌توانید هر پوشه GeoForge V3 یا فایل محلی `.mmdb` / `.bin` / `.csv` را از طریق دکمه‌های بالای صفحه اضافه کنید.
 2. **مقایسه هم‌زمان دیتابیس آفلاین و API آنلاین:**
    - در تب **Lookup (جستجو)** دو یا چند منبع (مثلاً **GeoForge Global V3** و **ipwho.is**) را انتخاب کنید و یک IP، IPv6 یا دامنه (مثل `github.com`) وارد کنید تا خروجی و سرعت پاسخ (`µs` در برابر `ms`) را کنار هم ببینید.
 3. **ساخت قوانین فایروال (جستجوی معکوس):**
    - وارد تب **Reverse & Rules** شوید، دیتابیس GeoForge V3 یا CSV را انتخاب کنید، فیلد **Country** (`IR`) یا **ASN** (`AS15169`) را وارد کرده، تیک **Summarize as CIDR** را بزنید و خروجی آماده برای **MikroTik**، **Nginx**، **iptables**، **nftables** یا **Sing-box** دریافت کنید.
 4. **اتصال به هر API دلخواه:**
-   - در تب **APIs** یکی از پروفایل‌های آماده (مانند **GeoForge Worker API**) را ویرایش یا روی **New Custom API** کلیک کنید؛ الگوی URL (`{ip}`, `{token}`)، روش احراز هویت، آدرس Batch و نگاشت JSONPath را تنظیم و با دکمه **Live Test** آن را آزمایش کنید.
+   - در تب **APIs** یکی از پروفایل‌های آماده را ویرایش یا روی **+ GeoForge Worker** بزنید یا روی **New Custom API** کلیک کنید؛ الگوی URL (`{ip}`, `{token}`)، روش احراز هویت، آدرس Batch و نگاشت JSONPath را تنظیم و با دکمه **Live Test** آن را آزمایش کنید.
 
 ---
 
@@ -143,7 +143,7 @@ pnpm --dir apps/studio tauri build
 git tag -a v1.0.0 -m "### Added
 - انتشار اولین نسخه پایدار GeoForge Studio
 - موتور Zero-Copy برای GeoForge V3، MMDB، IP2Location و CSV
-- ۵ تم مدرن (شامل True OLED) و ۵ فونت متن‌باز فارسی/انگلیسی"
+- ۵ تم مدرن (شامل True OLED) و فونت‌های متن‌باز فارسی/انگلیسی (Inter و Vazirmatn)"
 
 git push origin v1.0.0
 ```

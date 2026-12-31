@@ -90,7 +90,9 @@ pub fn map_json_to_record(
             } else {
                 match val {
                     Value::Bool(b) => *b,
-                    Value::String(s) => s.eq_ignore_ascii_case("success") || s.eq_ignore_ascii_case("true"),
+                    Value::String(s) => {
+                        s.eq_ignore_ascii_case("success") || s.eq_ignore_ascii_case("true")
+                    }
                     _ => true,
                 }
             };
@@ -104,14 +106,12 @@ pub fn map_json_to_record(
         }
     }
 
-    let ip_str = extract_str(body, &mapping.ip).or_else(|| normalize_ip(query).map(|a| a.to_string()));
-    let ip_type = ip_str
-        .as_deref()
-        .and_then(normalize_ip)
-        .map(|a| match a {
-            std::net::IpAddr::V4(_) => IpType::IPv4,
-            std::net::IpAddr::V6(_) => IpType::IPv6,
-        });
+    let ip_str =
+        extract_str(body, &mapping.ip).or_else(|| normalize_ip(query).map(|a| a.to_string()));
+    let ip_type = ip_str.as_deref().and_then(normalize_ip).map(|a| match a {
+        std::net::IpAddr::V4(_) => IpType::IPv4,
+        std::net::IpAddr::V6(_) => IpType::IPv6,
+    });
 
     let mut rec = GeoRecord {
         success: true,

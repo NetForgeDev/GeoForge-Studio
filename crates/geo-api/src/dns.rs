@@ -187,7 +187,11 @@ impl DnsResolver {
     async fn query_udp(&self, host: &str, qtype: u16) -> Result<Vec<IpAddr>, GeoError> {
         let (srv_host, port) = parse_host_port(&self.config.server, 53)?;
         let target = resolve_server_addr(&srv_host, port).await?;
-        let bind_addr = if target.is_ipv6() { "[::]:0" } else { "0.0.0.0:0" };
+        let bind_addr = if target.is_ipv6() {
+            "[::]:0"
+        } else {
+            "0.0.0.0:0"
+        };
 
         let dur = Duration::from_millis(self.config.timeout_ms.max(500));
         let tx_id = next_tx_id();
@@ -433,7 +437,9 @@ pub fn build_dns_query(host: &str, qtype: u16, tx_id: u16) -> Result<Vec<u8>, Ge
     for label in host.trim_matches('.').split('.') {
         let bytes = label.as_bytes();
         if bytes.is_empty() || bytes.len() > 63 {
-            return Err(GeoError::InvalidIp(format!("invalid DNS label in '{host}'")));
+            return Err(GeoError::InvalidIp(format!(
+                "invalid DNS label in '{host}'"
+            )));
         }
         pkt.push(bytes.len() as u8);
         pkt.extend_from_slice(bytes);
@@ -468,7 +474,9 @@ pub fn parse_dns_response_checked(
     }
     let rcode = pkt[3] & 0x0F;
     if rcode != 0 {
-        return Err(GeoError::NotFound(format!("DNS server returned RCODE {rcode}")));
+        return Err(GeoError::NotFound(format!(
+            "DNS server returned RCODE {rcode}"
+        )));
     }
     let qdcount = u16::from_be_bytes([pkt[4], pkt[5]]) as usize;
     let ancount = u16::from_be_bytes([pkt[6], pkt[7]]) as usize;
@@ -520,7 +528,9 @@ fn skip_dns_name(pkt: &[u8], mut pos: usize) -> Result<usize, GeoError> {
         }
         if (len & 0xC0) == 0xC0 {
             if pos + 2 > pkt.len() {
-                return Err(GeoError::Provider("truncated DNS compression pointer".into()));
+                return Err(GeoError::Provider(
+                    "truncated DNS compression pointer".into(),
+                ));
             }
             return Ok(pos + 2);
         }
@@ -608,8 +618,13 @@ mod tests {
             Some("example.com".into())
         );
         assert!(is_doh_json_endpoint("https://dns.google/resolve/?ct=json"));
-        assert!(!is_doh_json_endpoint("https://cloudflare-dns.com/dns-query"));
-        assert_eq!(parse_host_port("tls://1.1.1.1", 853).unwrap(), ("1.1.1.1".into(), 853));
+        assert!(!is_doh_json_endpoint(
+            "https://cloudflare-dns.com/dns-query"
+        ));
+        assert_eq!(
+            parse_host_port("tls://1.1.1.1", 853).unwrap(),
+            ("1.1.1.1".into(), 853)
+        );
         assert_eq!(
             parse_host_port("[2606:4700:4700::1111]:853", 853).unwrap(),
             ("2606:4700:4700::1111".into(), 853)

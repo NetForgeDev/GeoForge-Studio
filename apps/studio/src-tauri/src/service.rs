@@ -41,7 +41,8 @@ pub async fn run_offline_batch(
         .collect();
 
     if !unique_hosts.is_empty() {
-        let resolver = Arc::new(DnsResolver::new(dns_cfg, proxy.as_deref()).map_err(|e| e.to_string())?);
+        let resolver =
+            Arc::new(DnsResolver::new(dns_cfg, proxy.as_deref()).map_err(|e| e.to_string())?);
         let resolved_list: Vec<(String, Result<String, String>)> = stream::iter(unique_hosts)
             .map(|host| {
                 let res = Arc::clone(&resolver);
@@ -86,7 +87,9 @@ pub async fn run_offline_batch(
                         rec.query = orig;
                         rec
                     }
-                    Err(e) => GeoRecord::failure(&source_id, Some(ip_str), orig, None, e.to_string()),
+                    Err(e) => {
+                        GeoRecord::failure(&source_id, Some(ip_str), orig, None, e.to_string())
+                    }
                 },
                 Err(err) => GeoRecord::failure(&source_id, None, orig, None, err),
             })

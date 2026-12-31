@@ -129,8 +129,12 @@
   }
 
   async function copyText(value: string) {
-    await writeClipboardText(value);
-    notify(t(lang, "copiedOk"));
+    try {
+      await writeClipboardText(value);
+      notify(t(lang, "copiedOk"));
+    } catch (err) {
+      notify(String(err), true);
+    }
   }
 
   let sampleBase = $derived(
