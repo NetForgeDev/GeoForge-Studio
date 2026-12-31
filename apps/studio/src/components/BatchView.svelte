@@ -22,7 +22,9 @@
   let expanded = $state(false);
 
   $effect(() => {
-    if (!selectedSource && providers.length > 0) {
+    if (providers.length === 0) {
+      selectedSource = "";
+    } else if (!providers.some((p) => p.id === selectedSource)) {
       selectedSource = providers[0].id;
     }
   });

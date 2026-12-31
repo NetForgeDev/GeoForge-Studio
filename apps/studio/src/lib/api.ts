@@ -70,8 +70,13 @@ export const api = {
       modules: modules || null,
     }),
   saveSettings: (settings: AppSettings) => invoke<void>("save_settings", { settings }),
-  testDns: (dns: DnsConfig, proxy: string | null, host: string) =>
-    invoke<DnsTestResult>("test_dns", { dns, proxy, host }),
+  testDns: (dns: DnsConfig, proxy: string | null, host: string, proxyRemoteDns?: boolean) =>
+    invoke<DnsTestResult>("test_dns", {
+      dns,
+      proxy,
+      host,
+      proxyRemoteDns: proxyRemoteDns ?? null,
+    }),
   getLocalApiStatus: () => invoke<LocalApiStatus>("get_local_api_status"),
   saveLocalApiConfig: (config: LocalApiConfig) =>
     invoke<LocalApiStatus>("save_local_api_config", { config }),

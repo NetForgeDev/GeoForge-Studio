@@ -100,14 +100,37 @@
     };
   });
 
+  function clampHistoryLimit(value: number): number {
+    const n = Math.round(Number(value));
+    if (!Number.isFinite(n)) return 100;
+    return Math.max(10, Math.min(2000, n));
+  }
+
+  async function persistPartial(patch: Partial<AppSettings>, silent = true) {
+    try {
+      const base = $state.snapshot(settings);
+      await api.saveSettings({
+        ...base,
+        ...patch,
+      });
+      await onSaved();
+      if (!silent) notify(t(lang, "savedOk"));
+    } catch (err) {
+      notify(String(err), true);
+    }
+  }
+
   async function persist(silent = false) {
     try {
       const plain = $state.snapshot(draft);
+      const historyLimit = clampHistoryLimit(plain.history_limit);
+      draft.history_limit = historyLimit;
       await api.saveSettings({
         ...plain,
+        history_limit: historyLimit,
         proxy: plain.proxy?.trim() || null,
         custom_my_ip_url: plain.custom_my_ip_url?.trim() || null,
-        doh_url: plain.dns.protocol === "doh" && plain.dns.server ? plain.dns.server : plain.doh_url,
+        doh_url: plain.dns.protocol === "doh" && plain.dns.server ? plain.dns.server.trim() : plain.doh_url,
         dns: {
           ...plain.dns,
           server: plain.dns.server.trim(),
@@ -122,6 +145,7 @@
   }
 
   function applyDnsPreset(idxStr: string) {
+    if (!idxStr.trim()) return;
     const idx = Number(idxStr);
     const p = dnsPresets[idx];
     if (!p) return;
@@ -143,7 +167,8 @@
           tls_server_name: plain.dns.tls_server_name?.trim() || null,
         },
         plain.proxy?.trim() || null,
-        dnsTestHost
+        dnsTestHost,
+        plain.proxy_remote_dns
       );
     } catch (err) {
       notify(String(err), true);
@@ -154,7 +179,7 @@
 
   async function selectTheme(id: ThemeId) {
     draft.theme = id;
-    await persist(true);
+    await persistPartial({ theme: id }, true);
   }
 </script>
 
@@ -198,7 +223,7 @@
     <div class="grid gap-3.5 sm:grid-cols-2">
       <div>
         <label for="settings-lang" class="mb-1.5 block text-xs font-medium text-slate-500">Language / زبان</label>
-        <select id="settings-lang" bind:value={draft.language} onchange={() => persist(true)} class="input-base text-xs">
+        <select id="settings-lang" bind:value={draft.language} onchange={() => persistPartial({ language: draft.language }, true)} class="input-base text-xs">
           <option value="en">English (LTR)</option>
           <option value="fa">فارسی (RTL)</option>
         </select>
@@ -213,7 +238,10 @@
           min="10"
           max="2000"
           bind:value={draft.history_limit}
-          onchange={() => persist(true)}
+          onchange={() => {
+            draft.history_limit = clampHistoryLimit(draft.history_limit);
+            persistPartial({ history_limit: draft.history_limit }, true);
+          }}
           dir="ltr"
           class="input-base font-mono text-xs"
         />
@@ -270,7 +298,7 @@
         <select
           id="settings-db-update-mode"
           bind:value={draft.db_update_mode}
-          onchange={() => persist(true)}
+          onchange={() => persistPartial({ db_update_mode: draft.db_update_mode }, true)}
           class="input-base text-xs"
         >
           <option value="notify">Notify Only (Minimal Badge)</option>
@@ -286,7 +314,7 @@
           id="settings-db-interval"
           bind:value={draft.db_update_interval_hours}
           disabled={draft.db_update_mode === "off"}
-          onchange={() => persist(true)}
+          onchange={() => persistPartial({ db_update_interval_hours: Number(draft.db_update_interval_hours) }, true)}
           class="input-base text-xs disabled:opacity-50"
         >
           <option value={0}>Every App Startup</option>

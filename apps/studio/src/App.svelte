@@ -43,6 +43,7 @@
   let touchStartTime = 0;
   let swipeIgnored = false;
   let toast = $state<{ msg: string; isError: boolean } | null>(null);
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
   const THEME_CYCLE: ThemeId[] = ["midnight", "oled", "nord", "emerald", "light"];
 
@@ -82,8 +83,9 @@
   });
 
   function notify(msg: string, isError = false) {
+    if (toastTimer) clearTimeout(toastTimer);
     toast = { msg, isError };
-    setTimeout(() => {
+    toastTimer = setTimeout(() => {
       if (toast?.msg === msg) toast = null;
     }, 3500);
   }
@@ -152,14 +154,23 @@
       }
 
       if (!force && snapshot?.settings.db_update_mode === "auto_update") {
+        let updatedCount = 0;
+        let failedCount = 0;
         for (const u of res.updates) {
           try {
             await api.downloadCatalogDb(u.entry_id, null, u.modules ?? null);
             pendingDbUpdates = pendingDbUpdates.filter((x) => x.entry_id !== u.entry_id);
-          } catch {}
+            updatedCount++;
+          } catch {
+            failedCount++;
+          }
         }
         await reloadState();
-        notify(`Updated ${res.updates.length} database(s) automatically`);
+        if (updatedCount > 0) {
+          notify(`Updated ${updatedCount} database(s) automatically`);
+        } else if (failedCount > 0) {
+          notify(`Failed to auto-update ${failedCount} database(s)`, true);
+        }
       }
     } catch (err) {
       if (force) notify(String(err), true);
@@ -249,7 +260,11 @@
 
     // Periodic check while app stays open (backend skips until configured interval has elapsed)
     const dbTimer = setInterval(() => {
-      if (snapshot?.settings.db_update_mode && snapshot.settings.db_update_mode !== "off") {
+      if (
+        snapshot?.settings.db_update_mode &&
+        snapshot.settings.db_update_mode !== "off" &&
+        (snapshot.settings.db_update_interval_hours ?? 0) > 0
+      ) {
         runDbUpdateCheck(false);
       }
     }, 30 * 60 * 1000);
@@ -277,7 +292,7 @@
       <div class="min-w-0">
         <div class="truncate text-sm font-bold tracking-tight">{t(lang, "appTitle")}</div>
         <div class="text-[11px] text-slate-500">
-          v{snapshot?.app_version ?? "1.1.0"} • {snapshot?.is_portable ? "portable" : (snapshot?.os ?? "studio")}
+          v{snapshot?.app_version ?? "1.3.5"} • {snapshot?.is_portable ? "portable" : (snapshot?.os ?? "studio")}
         </div>
       </div>
     </div>

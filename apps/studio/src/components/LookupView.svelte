@@ -124,7 +124,27 @@
     history = items;
     try {
       localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(items));
+      return;
     } catch {}
+
+    // Fallback on storage quota pressure: strip cached records from older items first
+    const compact = items.map((item, idx) =>
+      idx < 50 ? item : { ...item, records: undefined }
+    );
+    try {
+      localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(compact));
+      return;
+    } catch {}
+
+    let slim = items.map((item) => ({ ...item, records: undefined }));
+    while (slim.length > 0) {
+      try {
+        localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(slim));
+        return;
+      } catch {
+        slim = slim.slice(0, Math.floor(slim.length * 0.75));
+      }
+    }
   }
 
   function toggleSource(id: string) {

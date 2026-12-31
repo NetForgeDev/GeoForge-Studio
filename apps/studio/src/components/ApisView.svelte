@@ -140,10 +140,27 @@
     }
   }
 
+  function sanitizeDraft(cfg: ApiProviderConfig): ApiProviderConfig {
+    const plain = structuredClone($state.snapshot(cfg));
+    const cleanMapping = { ...plain.mapping } as Record<string, string | null | undefined>;
+    for (const key of Object.keys(cleanMapping)) {
+      const val = cleanMapping[key];
+      cleanMapping[key] = typeof val === "string" && val.trim() ? val.trim() : null;
+    }
+    return {
+      ...plain,
+      name: plain.name.trim(),
+      url_template: plain.url_template.trim(),
+      proxy: plain.proxy?.trim() || null,
+      mapping: cleanMapping as ApiProviderConfig["mapping"],
+    };
+  }
+
   async function saveDraft() {
     if (!draft) return;
     try {
-      await api.saveApiProvider($state.snapshot(draft));
+      const savedMeta = await api.saveApiProvider(sanitizeDraft(draft));
+      draft.id = savedMeta.id;
       await onReload();
       notify(t(lang, "savedOk"));
     } catch (err) {
@@ -154,17 +171,21 @@
   async function removeDraft() {
     confirmDeleteOpen = false;
     if (!draft?.id) return;
-    await api.deleteApiProvider(draft.id);
-    draft = null;
-    await onReload();
-    notify("API profile deleted");
+    try {
+      await api.deleteApiProvider(draft.id);
+      draft = null;
+      await onReload();
+      notify("API profile deleted");
+    } catch (err) {
+      notify(String(err), true);
+    }
   }
 
   async function runTest() {
     if (!draft) return;
     testing = true;
     try {
-      testResult = await api.testApiProvider($state.snapshot(draft), testIp);
+      testResult = await api.testApiProvider(sanitizeDraft(draft), testIp);
     } catch (err) {
       notify(String(err), true);
     } finally {

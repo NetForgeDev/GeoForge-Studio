@@ -1,7 +1,7 @@
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use flate2::read::GzDecoder;
 use futures_util::StreamExt;
@@ -85,7 +85,7 @@ where
 
     let mut builder = Client::builder()
         .timeout(Duration::from_secs(600))
-        .user_agent("GeoForge-Studio/1.0");
+        .user_agent(concat!("GeoForge-Studio/", env!("CARGO_PKG_VERSION")));
     if let Some(p) = proxy.filter(|s| !s.trim().is_empty()) {
         let prx = reqwest::Proxy::all(p.trim())
             .map_err(|e| GeoError::Provider(format!("invalid proxy: {e}")))?;
@@ -95,11 +95,20 @@ where
         .build()
         .map_err(|e| GeoError::Provider(e.to_string()))?;
 
-    let resp = client
+    let mut resp = client
         .get(&download_url)
         .send()
         .await
         .map_err(|e| GeoError::Provider(format!("download request failed: {e}")))?;
+    if resp.status().as_u16() == 404 {
+        if let Some(prev_url) = dbip_prev_month_url(&download_url) {
+            if let Ok(fallback) = client.get(&prev_url).send().await {
+                if fallback.status().is_success() {
+                    resp = fallback;
+                }
+            }
+        }
+    }
     if !resp.status().is_success() {
         return Err(GeoError::Provider(format!(
             "download failed with HTTP {}",
@@ -112,6 +121,8 @@ where
     let mut part_file = File::create(&part_path)?;
     let mut downloaded: u64 = 0;
     let mut stream = resp.bytes_stream();
+    let mut last_emit = Instant::now();
+    let mut last_pct: i32 = -1;
 
     while let Some(chunk) = stream.next().await {
         let bytes = chunk.map_err(|e| GeoError::Provider(format!("stream interrupted: {e}")))?;
@@ -120,13 +131,19 @@ where
         let percent = total_bytes
             .filter(|&t| t > 0)
             .map(|t| ((downloaded as f64 / t as f64) * 100.0).min(100.0) as f32);
-        on_progress(DownloadProgress {
-            entry_id: entry.id.clone(),
-            phase: DownloadPhase::Downloading,
-            downloaded_bytes: downloaded,
-            total_bytes,
-            percent,
-        });
+        let pct_i = percent.map(|p| p as i32).unwrap_or(-1);
+        let is_done = total_bytes == Some(downloaded);
+        if is_done || pct_i != last_pct || last_emit.elapsed() >= Duration::from_millis(100) {
+            last_emit = Instant::now();
+            last_pct = pct_i;
+            on_progress(DownloadProgress {
+                entry_id: entry.id.clone(),
+                phase: DownloadPhase::Downloading,
+                downloaded_bytes: downloaded,
+                total_bytes,
+                percent,
+            });
+        }
     }
     part_file.flush()?;
     drop(part_file);
@@ -146,13 +163,21 @@ where
     let (files_extracted, total_size_bytes) = match entry.format {
         DbArchiveFormat::GeoForgeV3Zip => {
             let staging = dest_root.join(format!(".{}.staging", entry.id));
-            if staging.exists() {
-                fs::remove_dir_all(&staging)?;
-            }
-            fs::create_dir_all(&staging)?;
-            let stats = extract_zip_filtered(&part_path, &staging, |name| {
-                should_extract_geoforge_entry(name, sel)
-            })?;
+            let p_clone = part_path.clone();
+            let s_clone = staging.clone();
+            let sel_clone = sel.clone();
+            let stats = tokio::task::spawn_blocking(move || -> Result<(usize, u64), GeoError> {
+                if s_clone.exists() {
+                    fs::remove_dir_all(&s_clone)?;
+                }
+                fs::create_dir_all(&s_clone)?;
+                extract_zip_filtered(&p_clone, &s_clone, |name| {
+                    should_extract_geoforge_entry(name, &sel_clone)
+                })
+            })
+            .await
+            .map_err(|e| GeoError::Provider(format!("extract task failed: {e}")))??;
+
             on_progress(DownloadProgress {
                 entry_id: entry.id.clone(),
                 phase: DownloadPhase::Finalizing,
@@ -160,23 +185,44 @@ where
                 total_bytes,
                 percent: Some(100.0),
             });
-            safe_swap_path(&staging, &target_path)?;
+            let t_clone = target_path.clone();
+            tokio::task::spawn_blocking(move || safe_swap_path(&staging, &t_clone))
+                .await
+                .map_err(|e| GeoError::Provider(format!("swap task failed: {e}")))??;
             stats
         }
         DbArchiveFormat::ZipSingleFile => {
             let staging_file = dest_root.join(format!(".{}.staging.bin", entry.id));
-            let size = extract_largest_from_zip(&part_path, &staging_file)?;
-            safe_swap_path(&staging_file, &target_path)?;
+            let p_clone = part_path.clone();
+            let t_clone = target_path.clone();
+            let size = tokio::task::spawn_blocking(move || -> Result<u64, GeoError> {
+                let sz = extract_largest_from_zip(&p_clone, &staging_file)?;
+                safe_swap_path(&staging_file, &t_clone)?;
+                Ok(sz)
+            })
+            .await
+            .map_err(|e| GeoError::Provider(format!("extract task failed: {e}")))??;
             (1, size)
         }
         DbArchiveFormat::GzipSingleFile => {
             let staging_file = dest_root.join(format!(".{}.staging.raw", entry.id));
-            let size = extract_gzip(&part_path, &staging_file)?;
-            safe_swap_path(&staging_file, &target_path)?;
+            let p_clone = part_path.clone();
+            let t_clone = target_path.clone();
+            let size = tokio::task::spawn_blocking(move || -> Result<u64, GeoError> {
+                let sz = extract_gzip(&p_clone, &staging_file)?;
+                safe_swap_path(&staging_file, &t_clone)?;
+                Ok(sz)
+            })
+            .await
+            .map_err(|e| GeoError::Provider(format!("extract task failed: {e}")))??;
             (1, size)
         }
         DbArchiveFormat::RawFile => {
-            safe_swap_path(&part_path, &target_path)?;
+            let p_clone = part_path.clone();
+            let t_clone = target_path.clone();
+            tokio::task::spawn_blocking(move || safe_swap_path(&p_clone, &t_clone))
+                .await
+                .map_err(|e| GeoError::Provider(format!("swap task failed: {e}")))??;
             (1, downloaded)
         }
     };
@@ -200,6 +246,28 @@ where
         files_extracted,
         total_size_bytes,
     })
+}
+
+fn dbip_prev_month_url(url: &str) -> Option<String> {
+    if !url.starts_with("https://download.db-ip.com/free/") || !url.ends_with(".mmdb.gz") {
+        return None;
+    }
+    let stem = url.strip_suffix(".mmdb.gz")?;
+    if stem.len() < 8 {
+        return None;
+    }
+    let (prefix, ym) = stem.split_at(stem.len() - 7);
+    let (y_str, m_str) = ym.split_once('-')?;
+    let year: i32 = y_str.parse().ok()?;
+    let month: u32 = m_str.parse().ok()?;
+    let (py, pm) = if month == 1 {
+        (year - 1, 12)
+    } else if (2..=12).contains(&month) {
+        (year, month - 1)
+    } else {
+        return None;
+    };
+    Some(format!("{prefix}{py:04}-{pm:02}.mmdb.gz"))
 }
 
 /// Safely extracts matching files from a ZIP archive (flattens root folder & blocks ZipSlip).

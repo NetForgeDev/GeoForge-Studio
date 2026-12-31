@@ -1,6 +1,7 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use futures_util::stream::{self, StreamExt};
 use geo_api::{DnsConfig, DnsResolver};
 use geo_core::{extract_first_target, normalize_ip, GeoRecord};
 use geo_db::OfflineDb;
@@ -27,31 +28,54 @@ pub async fn run_offline_batch(
         })
         .collect();
 
-    let need_dns = cleaned.iter().any(|(_, t)| normalize_ip(t).is_none());
-    let resolver = if need_dns {
-        Some(DnsResolver::new(dns_cfg, proxy.as_deref()).map_err(|e| e.to_string())?)
-    } else {
-        None
-    };
+    let mut seen_hosts = HashSet::new();
+    let unique_hosts: Vec<String> = cleaned
+        .iter()
+        .filter_map(|(_, t)| {
+            if normalize_ip(t).is_none() && seen_hosts.insert(t.clone()) {
+                Some(t.clone())
+            } else {
+                None
+            }
+        })
+        .collect();
 
-    let mut pairs = Vec::with_capacity(cleaned.len());
-    for (orig, target) in cleaned {
-        if normalize_ip(&target).is_some() {
-            pairs.push((orig, Ok(target)));
-        } else if let Some(cached) = dns_cache.get(&target) {
-            pairs.push((orig, cached.clone()));
-        } else if let Some(ref res) = resolver {
-            let resolved = res
-                .resolve_to_ip(&target)
-                .await
-                .map(|ip| ip.to_string())
-                .map_err(|e| e.to_string());
-            dns_cache.insert(target, resolved.clone());
-            pairs.push((orig, resolved));
-        } else {
-            pairs.push((orig, Err("DNS resolver unavailable".into())));
+    if !unique_hosts.is_empty() {
+        let resolver = Arc::new(DnsResolver::new(dns_cfg, proxy.as_deref()).map_err(|e| e.to_string())?);
+        let resolved_list: Vec<(String, Result<String, String>)> = stream::iter(unique_hosts)
+            .map(|host| {
+                let res = Arc::clone(&resolver);
+                async move {
+                    let out = res
+                        .resolve_to_ip(&host)
+                        .await
+                        .map(|ip| ip.to_string())
+                        .map_err(|e| e.to_string());
+                    (host, out)
+                }
+            })
+            .buffer_unordered(8)
+            .collect()
+            .await;
+        for (host, outcome) in resolved_list {
+            dns_cache.insert(host, outcome);
         }
     }
+
+    let pairs: Vec<(String, Result<String, String>)> = cleaned
+        .into_iter()
+        .map(|(orig, target)| {
+            let resolved = if normalize_ip(&target).is_some() {
+                Ok(target)
+            } else {
+                dns_cache
+                    .get(&target)
+                    .cloned()
+                    .unwrap_or_else(|| Err("DNS resolver unavailable".into()))
+            };
+            (orig, resolved)
+        })
+        .collect();
 
     tokio::task::spawn_blocking(move || {
         pairs

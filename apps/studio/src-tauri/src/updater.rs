@@ -1,7 +1,7 @@
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
 use geo_updater::{fetch_latest_release, ReleaseAsset};
@@ -130,6 +130,8 @@ pub async fn download_and_apply_update(
     let mut hasher = Sha256::new();
     let mut downloaded: u64 = 0;
     let mut stream = resp.bytes_stream();
+    let mut last_emit = Instant::now();
+    let mut last_pct: i32 = -1;
 
     while let Some(chunk) = stream.next().await {
         let bytes = chunk.map_err(|e| format!("Download interrupted: {e}"))?;
@@ -139,7 +141,13 @@ pub async fn download_and_apply_update(
         let percent = total_bytes
             .filter(|&t| t > 0)
             .map(|t| ((downloaded as f64 / t as f64) * 100.0).min(100.0) as f32);
-        emit_progress(app, AppUpdatePhase::Downloading, downloaded, total_bytes, percent);
+        let pct_i = percent.map(|p| p as i32).unwrap_or(-1);
+        let is_done = total_bytes == Some(downloaded);
+        if is_done || pct_i != last_pct || last_emit.elapsed() >= Duration::from_millis(100) {
+            last_emit = Instant::now();
+            last_pct = pct_i;
+            emit_progress(app, AppUpdatePhase::Downloading, downloaded, total_bytes, percent);
+        }
     }
     out_file.flush().map_err(|e| e.to_string())?;
     drop(out_file);

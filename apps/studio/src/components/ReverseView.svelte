@@ -35,7 +35,9 @@
   let exportedText = $state("");
 
   $effect(() => {
-    if (!sourceId && reverseProviders.length > 0) {
+    if (reverseProviders.length === 0) {
+      sourceId = "";
+    } else if (!reverseProviders.some((p) => p.id === sourceId)) {
       sourceId = reverseProviders[0].id;
     }
   });
@@ -88,15 +90,32 @@
     }
   }
 
+  function safeFileSegment(raw: string): string {
+    return (
+      raw
+        .trim()
+        .replace(/[^a-zA-Z0-9._-]+/g, "_")
+        .replace(/^_+|_+$/g, "") || "export"
+    );
+  }
+
   async function copyOutput() {
-    await writeClipboardText(exportedText);
-    notify(t(lang, "copiedOk"));
+    try {
+      await writeClipboardText(exportedText);
+      notify(t(lang, "copiedOk"));
+    } catch (err) {
+      notify(String(err), true);
+    }
   }
 
   async function saveOutput() {
     const ext = exportKind === "json" || exportKind === "sing_box" ? "json" : exportKind === "csv" ? "csv" : "txt";
-    if (await saveTextWithDialog(`geoforge-${query}.${ext}`, exportedText)) {
-      notify(t(lang, "savedOk"));
+    try {
+      if (await saveTextWithDialog(`geoforge-${safeFileSegment(query)}.${ext}`, exportedText)) {
+        notify(t(lang, "savedOk"));
+      }
+    } catch (err) {
+      notify(String(err), true);
     }
   }
 

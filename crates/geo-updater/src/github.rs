@@ -39,7 +39,7 @@ pub async fn fetch_latest_release(
 ) -> Result<ReleaseInfo, GeoError> {
     let mut builder = Client::builder()
         .timeout(Duration::from_secs(15))
-        .user_agent("GeoForge-Studio/1.0");
+        .user_agent(concat!("GeoForge-Studio/", env!("CARGO_PKG_VERSION")));
     if let Some(p) = proxy.filter(|s| !s.trim().is_empty()) {
         let prx = reqwest::Proxy::all(p.trim())
             .map_err(|e| GeoError::Provider(format!("invalid proxy: {e}")))?;

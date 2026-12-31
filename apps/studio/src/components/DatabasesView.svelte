@@ -410,7 +410,7 @@
             </div>
           {/if}
 
-          {#if prog && prog.phase !== "completed"}
+          {#if busy && prog && prog.phase !== "completed"}
             <div class="space-y-1">
               <div class="flex justify-between text-[11px] text-slate-500">
                 <span class="capitalize">{prog.phase}...</span>
